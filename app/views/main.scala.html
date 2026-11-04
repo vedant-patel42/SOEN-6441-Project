@@ -1,0 +1,30 @@
+@*
+ * Page frame shared by every MAWA page.
+ *
+ * Twirl templates compile to Scala functions. The first line declares the
+ * parameters; `content: Html` makes this template wrappable around a block.
+ *
+ * @param title text for the browser title bar
+ * @param content body of the page
+ * @author Vedant Patel
+ *@
+@(title: String)(content: Html)
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@title</title>
+    <link rel="stylesheet" href="@routes.Assets.versioned("stylesheets/main.css")">
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="@routes.MawaController.index()">MAWA</a>
+      <span class="tagline">Mastodon Analysis Web App</span>
+    </header>
+    <main>
+      @content
+    </main>
+  </body>
+</html>

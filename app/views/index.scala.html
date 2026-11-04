@@ -1,0 +1,30 @@
+@*
+ * Landing page: the hashtag search form (section 4.1).
+ *
+ * @param hashtag   value to pre-fill the field with
+ * @param submitted whether the form has just been submitted
+ * @author Vedant Patel
+ *@
+@(hashtag: String, submitted: Boolean)
+
+@main("MAWA - Search Mastodon") {
+  <section class="panel">
+    <h1>Search Mastodon by hashtag</h1>
+
+    <form action="@routes.MawaController.search("")" method="GET">
+      <div class="field-row">
+        <span class="hash">#</span>
+        <input type="text" name="hashtag" value="@hashtag" placeholder="java" autofocus>
+        <button type="submit">Search</button>
+      </div>
+      <p class="hint">Enter the hashtag without the &ldquo;#&rdquo; character.</p>
+    </form>
+
+    @if(submitted) {
+      <p class="echo">
+        Received hashtag: <strong>@hashtag</strong><br>
+        Nothing is wired to Mastodon yet &mdash; that is the next step.
+      </p>
+    }
+  </section>
+}

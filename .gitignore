@@ -1,0 +1,22 @@
+# sbt / Play build output
+target/
+project/target/
+project/project/
+logs/
+RUNNING_PID
+dist/
+.cache
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Credentials - never commit
+.env
+*.env
+
+.bsp/
