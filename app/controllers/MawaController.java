@@ -2,6 +2,12 @@ package controllers;
 
 import play.mvc.Controller;
 import play.mvc.Result;
+import services.MastodonClient;
+import services.MastodonConfig;
+
+import javax.inject.Inject;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 /**
  * The single controller for MAWA, as required by section 5.3 of the project.
@@ -19,26 +25,36 @@ import play.mvc.Result;
  * @author Vedant Patel
  */
 public class MawaController extends Controller {
+    private final MastodonConfig config;
+    private final MastodonClient client;
 
-    /**
-     * Shows the empty search form.
-     *
-     * @return the landing page with a blank hashtag field
-     */
-    public Result index() {
-        return ok(views.html.index.render("", false));
+    @Inject
+    public MawaController(MastodonConfig config, MastodonClient client){
+        this.client = client;
+        this.config = config;
     }
 
-    /**
-     * Echoes the submitted hashtag back to the page.
-     *
-     * <p>Placeholder behaviour. The next step replaces the echo with a real
-     * call to the Mastodon tag-timeline endpoint.</p>
-     *
-     * @param hashtag value typed into the form; empty when nothing was entered
-     * @return the landing page, with the submitted value shown back
-     */
-    public Result search(String hashtag) {
-        return ok(views.html.index.render(hashtag, true));
+    public CompletionStage<Result> index() {
+        return CompletableFuture.completedFuture(
+                ok(views.html.index.render("","")));
+    }
+
+    public CompletionStage<Result> search(String hashtag) {
+        if (hashtag == null || hashtag.isBlank()) {
+            return CompletableFuture.completedFuture(
+                    ok(views.html.index.render("", "Please enter a hashtag.")));
+        }
+
+        if (!config.isConfigured()) {
+            return CompletableFuture.completedFuture(
+                    ok(views.html.index.render(hashtag,
+                            "No Mastodon access token is configured. "
+                                    + "Set MASTODON_INSTANCE and MASTODON_ACCESS_TOKEN, "
+                                    + "then restart sbt.")));
+        }
+
+        return client.fetchHashtagTimeline(hashtag.trim())
+                .thenApply(json -> ok(views.html.index.render(
+                        hashtag, json.toPrettyString())));
     }
 }

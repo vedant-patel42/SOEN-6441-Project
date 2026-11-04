@@ -6,9 +6,9 @@ lazy val root = (project in file("."))
   .enablePlugins(PlayJava)
   .settings(
     scalaVersion := "2.13.14",
-    libraryDependencies ++= Seq(guice),
+    libraryDependencies ++= Seq(guice,javaWs),
     javacOptions ++= Seq("-Xlint:deprecation", "-Xlint:unchecked"),
 
-    // The assignment (5.4) requires Javadoc for private members too.
+    // The project (5.4) requires Javadoc for private members too.
     Compile / doc / javacOptions ++= Seq("-private", "-author", "-Xdoclint:none")
   )
