@@ -1,35 +1,27 @@
 @*
-* Landing page: the hashtag search form (section 4.1), plus the raw Mastodon
-* response while the application is being built up.
+* Landing page: the hashtag search form (section 4.1).
 *
 * @param hashtag value to pre-fill the field with
-* @param output  raw JSON or a message to show below the form; empty shows nothing
+* @param message message to show below the form; empty shows nothing
 * @author Vedant Patel
 *@
-@(hashtag: String, output: String)
+@(hashtag: String, message: String)
 
 @main("MAWA - Search Mastodon") {
     <section class="panel">
         <h1>Search Mastodon by hashtag</h1>
 
+        @if(message.nonEmpty) {
+            <p class="message" role="alert">@message</p>
+        }
+
         <form action="@routes.MawaController.search("")" method="GET">
-        <div class="field-row">
-            <span class="hash">#</span>
-            <input type="text" name="hashtag" value="@hashtag" placeholder="java" autofocus>
-            <button type="submit">Search</button>
-        </div>
-        <p class="hint">Enter the hashtag without the &ldquo;#&rdquo; character.</p>
+            <div class="field-row">
+                <span class="hash">#</span>
+                <input type="text" name="hashtag" value="@hashtag" placeholder="java" autofocus>
+                <button type="submit">Search</button>
+            </div>
+            <p class="hint">Enter the hashtag without the &ldquo;#&rdquo; character.</p>
         </form>
     </section>
-
-    @if(output.nonEmpty) {
-    <section class="panel">
-        <h2>Raw Mastodon response</h2>
-        <p class="hint">
-            Temporary: section 4.2 forbids showing raw JSON in the finished
-            application. The next step maps this into readable posts.
-        </p>
-        <pre class="raw">@output</pre>
-    </section>
-    }
 }

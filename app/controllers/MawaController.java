@@ -1,11 +1,13 @@
 package controllers;
 
+import models.Post;
 import play.mvc.Controller;
 import play.mvc.Result;
 import services.MastodonClient;
 import services.MastodonConfig;
 
 import javax.inject.Inject;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
@@ -53,8 +55,9 @@ public class MawaController extends Controller {
                                     + "then restart sbt.")));
         }
 
-        return client.fetchHashtagTimeline(hashtag.trim())
-                .thenApply(json -> ok(views.html.index.render(
-                        hashtag, json.toPrettyString())));
+        String tag = hashtag.trim();
+
+        return client.fetchHashtagTimeline(tag)
+                .thenApply((List<Post> posts) -> ok(views.html.search.render(tag, posts)));
     }
 }
