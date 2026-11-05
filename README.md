@@ -10,7 +10,7 @@ through a web interface.
 
 | Member | Individual task (§4.3) |
 |---|---|
-| Vedant Patel | Post readability (Flesch–Kincaid Grade Level, Flesch Reading Ease) |
+| Vedant Patel | models.Post readability (Flesch–Kincaid Grade Level, Flesch Reading Ease) |
 | Om Patel | Statistical analysis |
 | Vatsal Raviya | Sentiment analysis |
 | Ajita Jane Antony Vincent | Author analysis |

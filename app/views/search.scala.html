@@ -1,0 +1,65 @@
+@*
+* Search results page (section 4.2).
+*
+* Shows every post with the six fields the assignment requires: author,
+* publication date/time, language, content, link to the original and
+* visibility.
+*
+* `scala.jdk.CollectionConverters._` is imported so that the java.util.List
+* handed over by the controller can be iterated by Twirl, which compiles to
+* Scala and needs a Scala collection to loop over.
+*
+* @param hashtag the hashtag that was searched, without '#'
+* @param posts   the posts retrieved for it
+* @author Vedant Patel
+*@
+@import scala.jdk.CollectionConverters._
+@(hashtag: String, posts: java.util.List[models.Post])
+
+@main("MAWA - #" + hashtag) {
+
+<section class="panel compact">
+    <form action="@routes.MawaController.search("")" method="GET">
+    <div class="field-row">
+        <span class="hash">#</span>
+        <input type="text" name="hashtag" value="@hashtag">
+        <button type="submit">Search</button>
+    </div>
+    </form>
+</section>
+
+<h1 class="results-title">
+    Results for #@hashtag
+    <span class="count">@posts.size posts</span>
+</h1>
+
+@if(posts.isEmpty) {
+    <p class="empty">No posts were found for #@hashtag.</p>
+    } else {
+    <ol class="posts">
+        @for(post <- posts.asScala) {
+        <li class="post">
+            <div class="post-head">
+                <span class="author">@post.getAuthorDisplayName</span>
+                <span class="acct">@@@post.getAuthorAcct</span>
+                <span class="meta">@post.getCreatedAtDisplay</span>
+                <span class="badge">@post.getLanguage</span>
+                <span class="badge">@post.getVisibility</span>
+            </div>
+
+            <p class="content">@post.getContentText</p>
+
+            <div class="post-foot">
+                @if(post.getUrl.nonEmpty) {
+                <a href="@post.getUrl" rel="noopener noreferrer" target="_blank">
+                    View on Mastodon
+                </a>
+                } else {
+                <span class="muted">no link available</span>
+                }
+            </div>
+        </li>
+        }
+    </ol>
+    }
+}

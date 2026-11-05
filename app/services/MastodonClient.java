@@ -4,12 +4,14 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import models.Post;
 import play.libs.ws.WSClient;
 import play.libs.ws.WSResponse;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletionStage;
 
 @Singleton
@@ -24,7 +26,7 @@ public class MastodonClient {
         this.mastodonConfig = mastodonConfig;
     }
 
-    public CompletionStage<JsonNode> fetchHashtagTimeline(String hashtag){
+    public CompletionStage<List<Post>> fetchHashtagTimeline(String hashtag){
         String url = mastodonConfig.getInstance() + TAG_TIMELINE_PATH + URLEncoder.encode(hashtag, StandardCharsets.UTF_8);
 
         return ws.url(url)
@@ -33,6 +35,7 @@ public class MastodonClient {
                 .addQueryParameter("limit",String.valueOf(mastodonConfig.getPageSize()))
                 .setRequestTimeout(Duration.ofMillis(mastodonConfig.getTimeOutMs()))
                 .get()
-                .thenApply(WSResponse::asJson);
+                .thenApply(WSResponse::asJson)
+                .thenApply(PostMapper::toPosts);
     }
 }
