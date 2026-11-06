@@ -8,6 +8,7 @@ import services.MastodonClient;
 import services.MastodonConfig;
 import services.analysis.ReadabilityAnalyzer;
 import services.analysis.ReadabilityScore;
+import services.analysis.StatisticsAnalyzer;
 
 import javax.inject.Inject;
 import java.util.LinkedHashMap;
@@ -35,12 +36,15 @@ public class MawaController extends Controller {
     private final MastodonConfig config;
     private final MastodonClient client;
     private final ReadabilityAnalyzer readabilityAnalyzer;
+    private final StatisticsAnalyzer statisticsAnalyzer;
 
     @Inject
-    public MawaController(MastodonConfig config, MastodonClient client, ReadabilityAnalyzer readabilityAnalyzer){
+    public MawaController(MastodonConfig config, MastodonClient client, ReadabilityAnalyzer readabilityAnalyzer,
+                          StatisticsAnalyzer statisticsAnalyzer){
         this.client = client;
         this.config = config;
         this.readabilityAnalyzer = readabilityAnalyzer;
+        this.statisticsAnalyzer = statisticsAnalyzer;
     }
 
     public CompletionStage<Result> index() {
@@ -65,7 +69,7 @@ public class MawaController extends Controller {
         String tag = hashtag.trim();
 
         return client.fetchHashtagTimeline(tag)
-                .thenApply((List<Post> posts) -> ok(views.html.search.render(viewModel(tag, posts))));
+                .thenApply((List<Post> posts) -> ok(views.html.search.render(viewModel(tag, posts), statisticsAnalyzer.analyze(posts))));
     }
 
     private SearchViewModel viewModel(String hashtag, List<Post> posts) {

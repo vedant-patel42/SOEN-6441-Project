@@ -1,0 +1,38 @@
+@*
+* Statistics panel shown at the top of the search results (task 4.3 c).
+*
+* Displays the total number of posts and how many are positive, negative
+* and neutral. When some posts could not be analysed, a note says so; those
+* posts are counted as neutral.
+*
+* @param stats the statistics computed for the retrieved posts
+* @author Om Patel
+*@
+@(stats: models.PostStatistics)
+
+<section class="panel stats" aria-label="Post statistics">
+    <h2 class="stats-title">Statistics</h2>
+    <dl class="stats-grid">
+        <div class="stats-item">
+            <dt>Total</dt>
+            <dd>@stats.getTotal</dd>
+        </div>
+        <div class="stats-item positive">
+            <dt>@models.Sentiment.HAPPY.getEmoticon Positive</dt>
+            <dd>@stats.getPositiveCount <span class="pct">@stats.getPositivePercent%</span></dd>
+        </div>
+        <div class="stats-item negative">
+            <dt>@models.Sentiment.SAD.getEmoticon Negative</dt>
+            <dd>@stats.getNegativeCount <span class="pct">@stats.getNegativePercent%</span></dd>
+        </div>
+        <div class="stats-item neutral">
+            <dt>@models.Sentiment.NEUTRAL.getEmoticon Neutral</dt>
+            <dd>@stats.getNeutralCount <span class="pct">@stats.getNeutralPercent%</span></dd>
+        </div>
+    </dl>
+    @if(stats.getFailedCount > 0) {
+    <p class="stats-note">
+        Sentiment could not be determined for @stats.getFailedCount post(s); they are counted as neutral.
+    </p>
+    }
+</section>
