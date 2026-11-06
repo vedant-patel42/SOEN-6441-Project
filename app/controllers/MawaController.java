@@ -1,13 +1,18 @@
 package controllers;
 
 import models.Post;
+import models.SearchViewModel;
 import play.mvc.Controller;
 import play.mvc.Result;
 import services.MastodonClient;
 import services.MastodonConfig;
+import services.analysis.ReadabilityAnalyzer;
+import services.analysis.ReadabilityScore;
 
 import javax.inject.Inject;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
@@ -29,11 +34,13 @@ import java.util.concurrent.CompletionStage;
 public class MawaController extends Controller {
     private final MastodonConfig config;
     private final MastodonClient client;
+    private final ReadabilityAnalyzer readabilityAnalyzer;
 
     @Inject
-    public MawaController(MastodonConfig config, MastodonClient client){
+    public MawaController(MastodonConfig config, MastodonClient client, ReadabilityAnalyzer readabilityAnalyzer){
         this.client = client;
         this.config = config;
+        this.readabilityAnalyzer = readabilityAnalyzer;
     }
 
     public CompletionStage<Result> index() {
@@ -58,6 +65,19 @@ public class MawaController extends Controller {
         String tag = hashtag.trim();
 
         return client.fetchHashtagTimeline(tag)
-                .thenApply((List<Post> posts) -> ok(views.html.search.render(tag, posts)));
+                .thenApply((List<Post> posts) -> ok(views.html.search.render(viewModel(tag, posts))));
+    }
+
+    private SearchViewModel viewModel(String hashtag, List<Post> posts) {
+        Map<String, ReadabilityScore> perPost = new LinkedHashMap<>();
+        for (Post post : posts) {
+            perPost.put(post.getId(), readabilityAnalyzer.analyzePost(post));
+        }
+
+        return new SearchViewModel(
+                hashtag,
+                posts,
+                readabilityAnalyzer.analyzeOverview(posts),
+                perPost);
     }
 }

@@ -1,65 +1,117 @@
 @*
-* Search results page (section 4.2).
+* Search results page.
 *
-* Shows every post with the six fields the assignment requires: author,
-* publication date/time, language, content, link to the original and
-* visibility.
+* Shows the overview readability panel (individual part: post readability,
+* Vedant Patel) above the post list, and each post's own scores on its row.
 *
-* `scala.jdk.CollectionConverters._` is imported so that the java.util.List
-* handed over by the controller can be iterated by Twirl, which compiles to
-* Scala and needs a Scala collection to loop over.
+* Takes a single SearchViewModel rather than one parameter per feature, so that
+* the four other individual parts can be added without five people editing this
+* signature. See models.SearchViewModel.
 *
-* @param hashtag the hashtag that was searched, without '#'
-* @param posts   the posts retrieved for it
+* @param vm everything the page needs, assembled by MawaController
 * @author Vedant Patel
 *@
 @import scala.jdk.CollectionConverters._
-@(hashtag: String, posts: java.util.List[models.Post])
+@(vm: models.SearchViewModel)
 
-@main("MAWA - #" + hashtag) {
+@main("MAWA - #" + vm.getHashtag) {
 
 <section class="panel compact">
     <form action="@routes.MawaController.search("")" method="GET">
     <div class="field-row">
         <span class="hash">#</span>
-        <input type="text" name="hashtag" value="@hashtag">
+        <input type="text" name="hashtag" value="@vm.getHashtag">
         <button type="submit">Search</button>
     </div>
     </form>
 </section>
 
 <h1 class="results-title">
-    Results for #@hashtag
-    <span class="count">@posts.size posts</span>
+    Results for #@vm.getHashtag
+    <span class="count">@vm.getPosts.size posts</span>
 </h1>
 
-@if(posts.isEmpty) {
-    <p class="empty">No posts were found for #@hashtag.</p>
+@* ----- Individual part: post readability (Vedant Patel), section 4.3 ----- *@
+<section class="panel readability">
+    <h2>Overview readability</h2>
+
+    @if(vm.getOverviewReadability.isEmpty) {
+    <p class="muted">Not enough text in these posts to compute a score.</p>
     } else {
-    <ol class="posts">
-        @for(post <- posts.asScala) {
-        <li class="post">
-            <div class="post-head">
-                <span class="author">@post.getAuthorDisplayName</span>
-                <span class="acct">@@@post.getAuthorAcct</span>
-                <span class="meta">@post.getCreatedAtDisplay</span>
-                <span class="badge">@post.getLanguage</span>
-                <span class="badge">@post.getVisibility</span>
-            </div>
+    <div class="stat-grid">
+        <div class="stat">
+            <span class="stat-value">@vm.getOverviewReadability.getGradeLevelRounded</span>
+            <span class="stat-label">Flesch&ndash;Kincaid Grade Level</span>
+        </div>
+        <div class="stat">
+            <span class="stat-value">@vm.getOverviewReadability.getReadingEaseRounded</span>
+            <span class="stat-label">
+            Flesch Reading Ease &mdash; @vm.getOverviewReadability.getReadingEaseLabel
+          </span>
+        </div>
+    </div>
 
-            <p class="content">@post.getContentText</p>
+    <table class="counts">
+        <caption>Counts the scores were computed from</caption>
+        <tr>
+            <th>Words</th>     <td>@vm.getOverviewReadability.getWords</td>
+            <th>Sentences</th> <td>@vm.getOverviewReadability.getSentences</td>
+            <th>Syllables</th> <td>@vm.getOverviewReadability.getSyllables</td>
+        </tr>
+    </table>
 
-            <div class="post-foot">
-                @if(post.getUrl.nonEmpty) {
-                <a href="@post.getUrl" rel="noopener noreferrer" target="_blank">
-                    View on Mastodon
-                </a>
-                } else {
-                <span class="muted">no link available</span>
-                }
-            </div>
-        </li>
-        }
-    </ol>
+    <p class="muted formula">
+        Reading Ease = 206.835 &minus; 1.015 &times; (words / sentences)
+        &minus; 84.6 &times; (syllables / words)<br>
+        Grade Level = 0.39 &times; (words / sentences)
+        + 11.8 &times; (syllables / words) &minus; 15.59
+    </p>
+    <p class="muted">
+        URLs and @@-mentions are excluded from the counts: a link counts as one
+        very long word and would distort both scores.
+    </p>
     }
+</section>
+
+@if(vm.isEmpty) {
+<p class="empty">No posts were found for #@vm.getHashtag.</p>
+} else {
+<ol class="posts">
+    @for(post <- vm.getPosts.asScala) {
+    <li class="post">
+        <div class="post-head">
+            <span class="author">@post.getAuthorDisplayName</span>
+            <span class="acct">@@@post.getAuthorAcct</span>
+            <span class="meta">@post.getCreatedAtDisplay</span>
+            <span class="badge">@post.getLanguage</span>
+            <span class="badge">@post.getVisibility</span>
+        </div>
+
+        <p class="content">@post.getContentText</p>
+
+        <div class="post-foot">
+            @* Individual part: post readability (Vedant Patel) *@
+            @defining(vm.readabilityOf(post.getId)) { score =>
+            @if(score.isEmpty) {
+            <span class="score muted">no readability score</span>
+            } else {
+            <span class="score" title="Flesch-Kincaid Grade Level">
+                  Grade @score.getGradeLevelRounded
+                </span>
+            <span class="score" title="Flesch Reading Ease">
+                  Ease @score.getReadingEaseRounded &mdash; @score.getReadingEaseLabel
+                </span>
+            }
+            }
+
+            @if(post.getUrl.nonEmpty) {
+            <a href="@post.getUrl" rel="noopener noreferrer" target="_blank">
+                View on Mastodon
+            </a>
+            }
+        </div>
+    </li>
+    }
+</ol>
+}
 }
