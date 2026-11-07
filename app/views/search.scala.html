@@ -9,10 +9,11 @@
 * signature. See models.SearchViewModel.
 *
 * @param vm everything the page needs, assembled by MawaController
+* @param stats post statistics shown at the top (individual part: statistical analysis, Om Patel)
 * @author Vedant Patel
 *@
 @import scala.jdk.CollectionConverters._
-@(vm: models.SearchViewModel)
+@(vm: models.SearchViewModel, stats: models.PostStatistics)
 
 @main("MAWA - #" + vm.getHashtag) {
 
@@ -25,6 +26,8 @@
     </div>
     </form>
 </section>
+
+@if(!vm.isEmpty) { @statistics(stats) }
 
 <h1 class="results-title">
     Results for #@vm.getHashtag

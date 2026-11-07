@@ -6,3 +6,9 @@ addSbtPlugin("org.playframework" % "sbt-plugin" % "3.0.5")
 // JaCoCo branch-coverage reporting. 5.6 requires 100% branch coverage of the
 // classes we write, and 5.3 requires `sbt jacoco` to work.
 addSbtPlugin("com.github.sbt" % "sbt-jacoco" % "3.4.0")
+
+dependencyOverrides ++= Seq(
+  "org.jacoco" % "org.jacoco.core"   % "0.8.12",
+  "org.jacoco" % "org.jacoco.report" % "0.8.12",
+  "org.jacoco" % "org.jacoco.agent"  % "0.8.12"
+)

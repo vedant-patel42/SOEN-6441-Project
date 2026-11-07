@@ -7,6 +7,7 @@ lazy val root = (project in file("."))
   .settings(
     scalaVersion := "2.13.14",
     libraryDependencies ++= Seq(guice,javaWs),
+    dependencyOverrides += "org.jacoco" % "org.jacoco.agent" % "0.8.12",
     javacOptions ++= Seq("-Xlint:deprecation", "-Xlint:unchecked"),
 
     // The project (5.4) requires Javadoc for private members too.

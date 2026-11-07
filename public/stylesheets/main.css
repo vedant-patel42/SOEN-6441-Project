@@ -142,6 +142,26 @@ button:hover { filter: brightness(1.1); }
 .empty, .muted { color: var(--muted); }
 .empty { text-align: center; padding: 32px 0; }
 
+/* statistics (Om Patel) */
+
+.stats { margin-bottom: 20px; }
+.stats-title { margin: 0 0 10px; font-size: 1rem; }
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.stats-item {
+  background: var(--accent-soft);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.stats-item dt { color: var(--muted); font-size: 0.78rem; }
+.stats-item dd { margin: 0; font-size: 1.3rem; font-weight: 700; }
+.stats-item .pct { color: var(--muted); font-size: 0.78rem; font-weight: 400; }
+.stats-note { margin: 10px 0 0; color: var(--muted); font-size: 0.82rem; }
+
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #15171a;
