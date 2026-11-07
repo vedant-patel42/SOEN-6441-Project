@@ -386,4 +386,18 @@ public class ReadabilityAnalyzerTest {
         assertEquals(single.getReadingEase(), overview.getReadingEase(), DELTA);
         assertFalse(overview.isEmpty());
     }
+
+    @Test
+    public void digitsOnlyWordCountsAsOneSyllable() {
+        ReadabilityScore score = analyzer.analyze("Java 2026 release.");
+        assertEquals(3, score.getWords());
+        assertEquals(5, score.getSyllables());     // java 2 + "2026" 1 + release 2
+    }
+
+    @Test
+    public void nonLatinScriptWordCountsAsOneSyllable() {
+        ReadabilityScore score = analyzer.analyze("Привет мир");
+        assertEquals(2, score.getWords());
+        assertEquals(2, score.getSyllables());     // one each, via the floor
+    }
 }
