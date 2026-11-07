@@ -1,15 +1,18 @@
 package controllers;
 
 import models.Post;
+import models.Sentiment;
 import play.mvc.Controller;
 import play.mvc.Result;
 import services.MastodonClient;
 import services.MastodonConfig;
+import services.SentimentAnalyzer;
 
 import javax.inject.Inject;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.stream.Collectors;
 
 /**
  * The single controller for MAWA, as required by section 5.3 of the project.

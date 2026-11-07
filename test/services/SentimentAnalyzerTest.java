@@ -3,6 +3,10 @@ package services;
 import models.Sentiment;
 import org.junit.Test;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
 
 /**
@@ -203,5 +207,43 @@ public class SentimentAnalyzerTest {
         assertEquals(":-)", Sentiment.HAPPY.emoticon());
         assertEquals(":-(", Sentiment.SAD.emoticon());
         assertEquals(":-|", Sentiment.NEUTRAL.emoticon());
+    }
+
+    /**
+     * A null list has no overall sentiment, so it is neutral.
+     * @author Vatsal Raviya
+     */
+    @Test
+    public void overallOfNullListIsNeutral() {
+        assertEquals(Sentiment.NEUTRAL, analyzer.analyseOverall(null));
+    }
+
+    /**
+     * An empty list has no overall sentiment, so it is neutral.
+     * @author Vatsal Raviya
+     */
+    @Test
+    public void overallOfEmptyListIsNeutral() {
+        assertEquals(Sentiment.NEUTRAL, analyzer.analyseOverall(Collections.emptyList()));
+    }
+
+    /**
+     * The overall sentiment pools the text of every post.
+     * @author Vatsal Raviya
+     */
+    @Test
+    public void overallPoolsAllPosts() {
+        List<String> contents = Arrays.asList("happy joy", "great awesome day");
+        assertEquals(Sentiment.HAPPY, analyzer.analyseOverall(contents));
+    }
+
+    /**
+     * Null entries in the list are ignored when pooling text.
+     * @author Vatsal Raviya
+     */
+    @Test
+    public void overallIgnoresNullEntries() {
+        List<String> contents = Arrays.asList("sad terrible awful", null);
+        assertEquals(Sentiment.SAD, analyzer.analyseOverall(contents));
     }
 }

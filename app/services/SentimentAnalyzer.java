@@ -4,8 +4,9 @@ import models.Sentiment;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
-
+import java.util.stream.Collectors;
 /**
  * Classifies the text of a Mastodon post as happy, sad or neutral.
  *
@@ -104,6 +105,25 @@ public class SentimentAnalyzer {
             return Sentiment.SAD;
         }
         return Sentiment.NEUTRAL;
+    }
+
+    /**
+     * Classifies the overall sentiment of all posts retrieved for a search
+     * query by pooling their text and applying the same 70% rule.
+     *
+     * @param contents the plain-text content of every retrieved post
+     * @return the overall {@link Sentiment}; {@link Sentiment#NEUTRAL} when the
+     *         list is {@code null} or empty
+     * @author Vatsal Raviya
+     */
+    public Sentiment analyseOverall(List<String> contents) {
+        if (contents == null || contents.isEmpty()) {
+            return Sentiment.NEUTRAL;
+        }
+        String combined = contents.stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining(" "));
+        return analyse(combined);
     }
 
     /**
