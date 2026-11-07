@@ -2,6 +2,7 @@ package controllers;
 
 import models.Post;
 import models.SearchViewModel;
+import models.Sentiment;
 import play.mvc.Controller;
 import play.mvc.Result;
 import services.MastodonClient;
@@ -9,6 +10,7 @@ import services.MastodonConfig;
 import services.analysis.ReadabilityAnalyzer;
 import services.analysis.ReadabilityScore;
 import services.analysis.StatisticsAnalyzer;
+import services.analysis.SentimentAnalyzer;
 
 import javax.inject.Inject;
 import java.util.LinkedHashMap;
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.stream.Collectors;
 
 /**
  * The single controller for MAWA, as required by section 5.3 of the project.
@@ -37,14 +40,16 @@ public class MawaController extends Controller {
     private final MastodonClient client;
     private final ReadabilityAnalyzer readabilityAnalyzer;
     private final StatisticsAnalyzer statisticsAnalyzer;
+    private final SentimentAnalyzer sentimentAnalyzer;
 
     @Inject
     public MawaController(MastodonConfig config, MastodonClient client, ReadabilityAnalyzer readabilityAnalyzer,
-                          StatisticsAnalyzer statisticsAnalyzer){
+                          StatisticsAnalyzer statisticsAnalyzer, SentimentAnalyzer sentimentAnalyzer){
         this.client = client;
         this.config = config;
         this.readabilityAnalyzer = readabilityAnalyzer;
         this.statisticsAnalyzer = statisticsAnalyzer;
+        this.sentimentAnalyzer = sentimentAnalyzer;
     }
 
     public CompletionStage<Result> index() {
@@ -69,7 +74,11 @@ public class MawaController extends Controller {
         String tag = hashtag.trim();
 
         return client.fetchHashtagTimeline(tag)
-                .thenApply((List<Post> posts) -> ok(views.html.search.render(viewModel(tag, posts), statisticsAnalyzer.analyze(posts))));
+                .thenApply((List<Post> posts) -> ok(views.html.search.render(
+                        viewModel(tag, posts),
+                        statisticsAnalyzer.analyze(posts),
+                        posts.stream().map(sentimentAnalyzer::classify).collect(Collectors.toList()),
+                        sentimentAnalyzer.overallSentiment(posts))));
     }
 
     private SearchViewModel viewModel(String hashtag, List<Post> posts) {

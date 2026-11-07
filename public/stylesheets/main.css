@@ -235,3 +235,20 @@ button:hover { filter: brightness(1.1); }
   color: var(--muted);
   font-size: 0.78rem;
 }
+
+/* sentiment (Vatsal Raviya) */
+.sentiment-overall {
+  margin-left: auto;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.sentiment-badge {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}

@@ -8,13 +8,13 @@ import models.Sentiment;
  * Decides the sentiment of a single post.
  *
  * <p>This is the contract between the statistical analysis task (4.3 c) and
- * the sentiment analysis task (4.3 b). Until the real sentiment analyzer is
- * merged, Guice binds this interface to {@link NeutralSentimentClassifier}.
+ * the sentiment analysis task (4.3 b). Guice binds this interface to
+ * {@link SentimentAnalyzer}.
  * Implementations must never return {@code null}.</p>
  *
  * @author Om Patel
  */
-@ImplementedBy(NeutralSentimentClassifier.class)
+@ImplementedBy(SentimentAnalyzer.class)
 public interface SentimentClassifier {
 
     /**
