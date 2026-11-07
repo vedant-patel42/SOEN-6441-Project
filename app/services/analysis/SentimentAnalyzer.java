@@ -1,38 +1,55 @@
-package services;
+package services.analysis;
 
+import models.Post;
 import models.Sentiment;
 
+import javax.inject.Singleton;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+
 /**
- * Classifies the text of a Mastodon post as happy, sad or neutral.
+ * Classifies a Mastodon post as happy, sad or neutral (task 4.3 b).
  *
- * <p>Implements the Sentiment-analysis individual task (section 4.3). The
- * analyser keeps its own small lists of "happy" and "sad" words, emojis and
- * emoticons. It counts how many happy and sad tokens a post's text contains and
- * applies the 70% rule from the specification:</p>
- * <ul>
- *   <li>more than 70% of the sentiment-bearing tokens happy &rarr; {@link Sentiment#HAPPY};</li>
- *   <li>more than 70% sad &rarr; {@link Sentiment#SAD};</li>
- *   <li>otherwise, or when the text carries no sentiment tokens &rarr; {@link Sentiment#NEUTRAL}.</li>
- * </ul>
+ * <p>The analyser keeps its own lists of "happy" and "sad" words, emojis and
+ * emoticons. For a post it counts how many happy and sad tokens the text
+ * contains and applies the 70% rule:</p>
  *
- * <p>All token counting uses the Java Streams API, as the task requires. The
- * analyser takes the post text as a plain {@code String}, so it stays
- * independent of how a post was obtained (REST now, streaming in Delivery 2) and
- * of the group's {@code Post} model.</p>
+ * <pre>
+ *   happyShare = happy / (happy + sad)
+ *   happyShare &gt; 0.70             -&gt; HAPPY
+ *   sad / (happy + sad) &gt; 0.70     -&gt; SAD
+ *   otherwise, or happy + sad == 0 -&gt; NEUTRAL
+ * </pre>
+ *
+ * <p>The comparison uses integer arithmetic ({@code happy * 100 > total * 70})
+ * to avoid floating point, and the threshold is strict, so an exact 70% share
+ * is NEUTRAL. A post with no happy or sad tokens is NEUTRAL, which also avoids
+ * dividing by zero.</p>
+ *
+ * <p>Words are matched case-insensitively against whole tokens. Emojis and
+ * emoticons are not separated by spaces like words, so they are detected
+ * differently: emojis by scanning the text's Unicode code points, and
+ * emoticons by searching the text for each known emoticon string.</p>
+ *
+ * <p>This class is the {@link SentimentClassifier} bound by Guice, so the
+ * statistical analysis task (4.3 c) counts posts through it. It holds no state
+ * and is a {@link Singleton}. Its core works on a plain {@code String}, so it
+ * carries no Play or HTTP dependency and can be wrapped in an actor for
+ * Delivery 2.</p>
  *
  * <p>Parts of this class were generated with assistance from Claude (Anthropic),
  * using the prompt: "Java sentiment analyser for Mastodon post text using my own
  * happy/sad word, emoji and emoticon lists, the 70% rule, and the Java Streams
- * API; return a Sentiment enum." Reviewed and adapted by the author.</p>
+ * API; implement SentimentClassifier and return a Sentiment." Reviewed and
+ * adapted by the author.</p>
  *
  * @author Vatsal Raviya
  */
-public class SentimentAnalyzer {
+@Singleton
+public class SentimentAnalyzer implements SentimentClassifier {
 
     /** Percentage one side must strictly exceed to decide the sentiment. */
     private static final int THRESHOLD_PERCENT = 70;
@@ -56,7 +73,7 @@ public class SentimentAnalyzer {
     /** Own list of happy emojis, by Unicode code point. */
     private static final Set<Integer> HAPPY_EMOJIS = Set.of(
             0x1F600, 0x1F604, 0x1F601, 0x1F60A, 0x1F642, 0x1F60D, 0x1F602,
-            0x1F44D, 0x1F389, 0x1F60E, 0x1F970, 0x1F923);
+            0x1F44D, 0x1F389, 0x1F60E, 0x1F970, 0x1F923, 0x2764);
 
     /** Own list of sad emojis, by Unicode code point. */
     private static final Set<Integer> SAD_EMOJIS = Set.of(
@@ -72,12 +89,26 @@ public class SentimentAnalyzer {
             ":-(", ":(", ":'(", "=(", ":-/", ":/");
 
     /**
-     * Classifies a post's text as happy, sad or neutral.
+     * Classifies one post. Implements {@link SentimentClassifier#classify(Post)}.
      *
-     * @param content the post content; may be {@code null}, blank, or contain
-     *                HTML as returned by Mastodon
-     * @return the {@link Sentiment} for this text; {@link Sentiment#NEUTRAL} when
-     *         the text is empty or carries no happy or sad tokens
+     * @param post the post to classify; a {@code null} post is NEUTRAL
+     * @return the post's {@link Sentiment}, never {@code null}
+     * @author Vatsal Raviya
+     */
+    @Override
+    public Sentiment classify(Post post) {
+        if (post == null) {
+            return Sentiment.NEUTRAL;
+        }
+        return analyse(post.getContentText());
+    }
+
+    /**
+     * Classifies a piece of text with the 70% rule.
+     *
+     * @param content the text; may be {@code null}, blank, or contain HTML
+     * @return the {@link Sentiment}; NEUTRAL when empty or carrying no happy or
+     *         sad tokens
      * @author Vatsal Raviya
      */
     public Sentiment analyse(String content) {
@@ -108,20 +139,21 @@ public class SentimentAnalyzer {
     }
 
     /**
-     * Classifies the overall sentiment of all posts retrieved for a search
-     * query by pooling their text and applying the same 70% rule.
+     * Computes the overall sentiment of all posts retrieved for a search query
+     * by pooling their text and applying the same 70% rule.
      *
-     * @param contents the plain-text content of every retrieved post
-     * @return the overall {@link Sentiment}; {@link Sentiment#NEUTRAL} when the
-     *         list is {@code null} or empty
+     * @param posts the posts retrieved; may be {@code null}, empty, or contain
+     *              {@code null} entries, which are ignored
+     * @return the overall {@link Sentiment}; NEUTRAL when there are no posts
      * @author Vatsal Raviya
      */
-    public Sentiment analyseOverall(List<String> contents) {
-        if (contents == null || contents.isEmpty()) {
+    public Sentiment overallSentiment(List<Post> posts) {
+        if (posts == null || posts.isEmpty()) {
             return Sentiment.NEUTRAL;
         }
-        String combined = contents.stream()
+        String combined = posts.stream()
                 .filter(Objects::nonNull)
+                .map(Post::getContentText)
                 .collect(Collectors.joining(" "));
         return analyse(combined);
     }

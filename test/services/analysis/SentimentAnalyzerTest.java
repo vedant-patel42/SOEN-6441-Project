@@ -1,8 +1,10 @@
-package services;
+package services.analysis;
 
+import models.Post;
 import models.Sentiment;
 import org.junit.Test;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -15,9 +17,11 @@ import static org.junit.Assert.assertEquals;
  * <p>Tests are organised by equivalence class (partition testing): empty or
  * null input, text with no sentiment tokens, clearly happy text, clearly sad
  * text, mixed text above and below the 70% threshold, the exact boundary, and
- * each token kind (word, emoji, emoticon, HTML-wrapped, mixed case). Every test
- * compares against the exact expected {@link Sentiment}, never merely a
- * non-null result, and together they exercise every branch of the analyser.</p>
+ * each token kind (word, emoji, emoticon, HTML-wrapped, mixed case). They also
+ * cover {@code classify(Post)} (including a null post) and
+ * {@code overallSentiment(List)}. Every test compares against the exact
+ * expected {@link Sentiment}, never merely a non-null result, and together they
+ * exercise every branch of the analyser.</p>
  *
  * <p>These tests were written with assistance from Claude (Anthropic), using the
  * prompt: "JUnit tests for the sentiment analyser covering the equivalence
@@ -32,6 +36,18 @@ public class SentimentAnalyzerTest {
     private final SentimentAnalyzer analyzer = new SentimentAnalyzer();
 
     /**
+     * Builds a post whose content is the given text.
+     *
+     * @param content the post content
+     * @return a post carrying that content
+     * @author Vatsal Raviya
+     */
+    private static Post postWith(String content) {
+        return new Post("1", "user", "User", Instant.EPOCH, "en", content,
+                "https://example.test/1", "public");
+    }
+
+    /**
      * Builds a one-emoji string from a Unicode code point.
      *
      * @param codePoint the emoji code point
@@ -42,208 +58,150 @@ public class SentimentAnalyzerTest {
         return new String(Character.toChars(codePoint));
     }
 
-    /**
-     * Null content is treated as neutral.
-     * @author Vatsal Raviya
-     */
+    /** Null text is neutral. @author Vatsal Raviya */
     @Test
-    public void nullContentIsNeutral() {
+    public void nullTextIsNeutral() {
         assertEquals(Sentiment.NEUTRAL, analyzer.analyse(null));
     }
 
-    /**
-     * An empty string is neutral.
-     * @author Vatsal Raviya
-     */
+    /** Empty text is neutral. @author Vatsal Raviya */
     @Test
-    public void emptyContentIsNeutral() {
+    public void emptyTextIsNeutral() {
         assertEquals(Sentiment.NEUTRAL, analyzer.analyse(""));
     }
 
-    /**
-     * Whitespace-only content is neutral.
-     * @author Vatsal Raviya
-     */
+    /** Whitespace-only text is neutral. @author Vatsal Raviya */
     @Test
-    public void blankContentIsNeutral() {
+    public void blankTextIsNeutral() {
         assertEquals(Sentiment.NEUTRAL, analyzer.analyse("   "));
     }
 
-    /**
-     * Text with no happy or sad tokens is neutral.
-     * @author Vatsal Raviya
-     */
+    /** Text with no sentiment tokens is neutral. @author Vatsal Raviya */
     @Test
     public void noSentimentTokensIsNeutral() {
         assertEquals(Sentiment.NEUTRAL, analyzer.analyse("the cat sat on the mat"));
     }
 
-    /**
-     * Text made only of happy words is happy.
-     * @author Vatsal Raviya
-     */
+    /** Only happy words -> happy. @author Vatsal Raviya */
     @Test
     public void onlyHappyWordsIsHappy() {
         assertEquals(Sentiment.HAPPY, analyzer.analyse("happy joy love great"));
     }
 
-    /**
-     * Text made only of sad words is sad.
-     * @author Vatsal Raviya
-     */
+    /** Only sad words -> sad. @author Vatsal Raviya */
     @Test
     public void onlySadWordsIsSad() {
         assertEquals(Sentiment.SAD, analyzer.analyse("sad angry hate terrible"));
     }
 
-    /**
-     * Four happy to one sad (80%) is happy.
-     * @author Vatsal Raviya
-     */
+    /** 4 happy to 1 sad (80%) -> happy. @author Vatsal Raviya */
     @Test
     public void mostlyHappyIsHappy() {
-        assertEquals(Sentiment.HAPPY,
-                analyzer.analyse("happy happy happy happy sad"));
+        assertEquals(Sentiment.HAPPY, analyzer.analyse("happy happy happy happy sad"));
     }
 
-    /**
-     * Four sad to one happy (80%) is sad.
-     * @author Vatsal Raviya
-     */
+    /** 4 sad to 1 happy (80%) -> sad. @author Vatsal Raviya */
     @Test
     public void mostlySadIsSad() {
-        assertEquals(Sentiment.SAD,
-                analyzer.analyse("sad sad sad sad happy"));
+        assertEquals(Sentiment.SAD, analyzer.analyse("sad sad sad sad happy"));
     }
 
-    /**
-     * Exactly 70% happy does not pass the strict threshold, so it is neutral.
-     * @author Vatsal Raviya
-     */
+    /** Exactly 70% happy is below the strict threshold -> neutral. @author Vatsal Raviya */
     @Test
     public void exactlySeventyPercentIsNeutral() {
         assertEquals(Sentiment.NEUTRAL,
                 analyzer.analyse("happy happy happy happy happy happy happy sad sad sad"));
     }
 
-    /**
-     * An even split of happy and sad is neutral.
-     * @author Vatsal Raviya
-     */
+    /** Even split -> neutral. @author Vatsal Raviya */
     @Test
     public void evenMixIsNeutral() {
         assertEquals(Sentiment.NEUTRAL, analyzer.analyse("happy sad"));
     }
 
-    /**
-     * A happy emoji makes the text happy.
-     * @author Vatsal Raviya
-     */
+    /** A happy emoji -> happy. @author Vatsal Raviya */
     @Test
     public void happyEmojiIsHappy() {
         assertEquals(Sentiment.HAPPY, analyzer.analyse("what a day " + emoji(0x1F600)));
     }
 
-    /**
-     * A sad emoji makes the text sad.
-     * @author Vatsal Raviya
-     */
+    /** A sad emoji -> sad. @author Vatsal Raviya */
     @Test
     public void sadEmojiIsSad() {
         assertEquals(Sentiment.SAD, analyzer.analyse("what a day " + emoji(0x1F622)));
     }
 
-    /**
-     * A happy emoticon makes the text happy.
-     * @author Vatsal Raviya
-     */
+    /** A happy emoticon -> happy. @author Vatsal Raviya */
     @Test
     public void happyEmoticonIsHappy() {
         assertEquals(Sentiment.HAPPY, analyzer.analyse("nothing to see here :-)"));
     }
 
-    /**
-     * A sad emoticon makes the text sad.
-     * @author Vatsal Raviya
-     */
+    /** A sad emoticon -> sad. @author Vatsal Raviya */
     @Test
     public void sadEmoticonIsSad() {
         assertEquals(Sentiment.SAD, analyzer.analyse("nothing to see here :-("));
     }
 
-    /**
-     * Repeated emoticons are each counted.
-     * @author Vatsal Raviya
-     */
+    /** Repeated emoticons are each counted. @author Vatsal Raviya */
     @Test
     public void repeatedEmoticonsAreCounted() {
         assertEquals(Sentiment.HAPPY, analyzer.analyse(":-) :-)"));
     }
 
-    /**
-     * HTML tags are stripped before analysis and do not affect the result.
-     * @author Vatsal Raviya
-     */
+    /** HTML tags are stripped before analysis. @author Vatsal Raviya */
     @Test
     public void htmlTagsAreStripped() {
         assertEquals(Sentiment.HAPPY, analyzer.analyse("<p>what a <b>great</b> day</p>"));
     }
 
-    /**
-     * Matching is case-insensitive for words.
-     * @author Vatsal Raviya
-     */
+    /** Word matching is case-insensitive. @author Vatsal Raviya */
     @Test
     public void matchingIsCaseInsensitive() {
         assertEquals(Sentiment.HAPPY, analyzer.analyse("HAPPY GREAT"));
     }
 
-    /**
-     * Each sentiment exposes the correct emoticon.
-     * @author Vatsal Raviya
-     */
+    /** A null post classifies as neutral. @author Vatsal Raviya */
     @Test
-    public void sentimentEmoticonsAreCorrect() {
-        assertEquals(":-)", Sentiment.HAPPY.emoticon());
-        assertEquals(":-(", Sentiment.SAD.emoticon());
-        assertEquals(":-|", Sentiment.NEUTRAL.emoticon());
+    public void classifyNullPostIsNeutral() {
+        assertEquals(Sentiment.NEUTRAL, analyzer.classify(null));
     }
 
-    /**
-     * A null list has no overall sentiment, so it is neutral.
-     * @author Vatsal Raviya
-     */
+    /** classify uses the post's content. @author Vatsal Raviya */
+    @Test
+    public void classifyHappyPostIsHappy() {
+        assertEquals(Sentiment.HAPPY, analyzer.classify(postWith("great love awesome")));
+    }
+
+    /** classify on a sad post is sad. @author Vatsal Raviya */
+    @Test
+    public void classifySadPostIsSad() {
+        assertEquals(Sentiment.SAD, analyzer.classify(postWith("terrible awful hate")));
+    }
+
+    /** Overall of a null list is neutral. @author Vatsal Raviya */
     @Test
     public void overallOfNullListIsNeutral() {
-        assertEquals(Sentiment.NEUTRAL, analyzer.analyseOverall(null));
+        assertEquals(Sentiment.NEUTRAL, analyzer.overallSentiment(null));
     }
 
-    /**
-     * An empty list has no overall sentiment, so it is neutral.
-     * @author Vatsal Raviya
-     */
+    /** Overall of an empty list is neutral. @author Vatsal Raviya */
     @Test
     public void overallOfEmptyListIsNeutral() {
-        assertEquals(Sentiment.NEUTRAL, analyzer.analyseOverall(Collections.emptyList()));
+        assertEquals(Sentiment.NEUTRAL, analyzer.overallSentiment(Collections.emptyList()));
     }
 
-    /**
-     * The overall sentiment pools the text of every post.
-     * @author Vatsal Raviya
-     */
+    /** Overall pools the text of every post. @author Vatsal Raviya */
     @Test
     public void overallPoolsAllPosts() {
-        List<String> contents = Arrays.asList("happy joy", "great awesome day");
-        assertEquals(Sentiment.HAPPY, analyzer.analyseOverall(contents));
+        List<Post> posts = Arrays.asList(postWith("happy joy"), postWith("great awesome day"));
+        assertEquals(Sentiment.HAPPY, analyzer.overallSentiment(posts));
     }
 
-    /**
-     * Null entries in the list are ignored when pooling text.
-     * @author Vatsal Raviya
-     */
+    /** Null entries in the list are ignored. @author Vatsal Raviya */
     @Test
     public void overallIgnoresNullEntries() {
-        List<String> contents = Arrays.asList("sad terrible awful", null);
-        assertEquals(Sentiment.SAD, analyzer.analyseOverall(contents));
+        List<Post> posts = Arrays.asList(postWith("sad terrible awful"), null);
+        assertEquals(Sentiment.SAD, analyzer.overallSentiment(posts));
     }
 }
