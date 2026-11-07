@@ -1,18 +1,21 @@
 package controllers;
 
 import models.Post;
-import models.Sentiment;
+import models.SearchViewModel;
 import play.mvc.Controller;
 import play.mvc.Result;
 import services.MastodonClient;
 import services.MastodonConfig;
-import services.SentimentAnalyzer;
+import services.analysis.ReadabilityAnalyzer;
+import services.analysis.ReadabilityScore;
+import services.analysis.StatisticsAnalyzer;
 
 import javax.inject.Inject;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.stream.Collectors;
 
 /**
  * The single controller for MAWA, as required by section 5.3 of the project.
@@ -32,11 +35,16 @@ import java.util.stream.Collectors;
 public class MawaController extends Controller {
     private final MastodonConfig config;
     private final MastodonClient client;
+    private final ReadabilityAnalyzer readabilityAnalyzer;
+    private final StatisticsAnalyzer statisticsAnalyzer;
 
     @Inject
-    public MawaController(MastodonConfig config, MastodonClient client){
+    public MawaController(MastodonConfig config, MastodonClient client, ReadabilityAnalyzer readabilityAnalyzer,
+                          StatisticsAnalyzer statisticsAnalyzer){
         this.client = client;
         this.config = config;
+        this.readabilityAnalyzer = readabilityAnalyzer;
+        this.statisticsAnalyzer = statisticsAnalyzer;
     }
 
     public CompletionStage<Result> index() {
@@ -61,6 +69,19 @@ public class MawaController extends Controller {
         String tag = hashtag.trim();
 
         return client.fetchHashtagTimeline(tag)
-                .thenApply((List<Post> posts) -> ok(views.html.search.render(tag, posts)));
+                .thenApply((List<Post> posts) -> ok(views.html.search.render(viewModel(tag, posts), statisticsAnalyzer.analyze(posts))));
+    }
+
+    private SearchViewModel viewModel(String hashtag, List<Post> posts) {
+        Map<String, ReadabilityScore> perPost = new LinkedHashMap<>();
+        for (Post post : posts) {
+            perPost.put(post.getId(), readabilityAnalyzer.analyzePost(post));
+        }
+
+        return new SearchViewModel(
+                hashtag,
+                posts,
+                readabilityAnalyzer.analyzeOverview(posts),
+                perPost);
     }
 }

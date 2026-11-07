@@ -1,43 +1,42 @@
 package models;
 
 /**
- * The overall emotional tone of a Mastodon post's text, as required by the
- * Sentiment-analysis individual task (section 4.3 of the project).
+ * The overall sentiment of a single post.
  *
- * <p>Each constant carries the emoticon the user interface shows for it:
- * happy {@code :-)}, sad {@code :-(} or neutral {@code :-|}. Keeping the
- * emoticon on the enum means the view never hard-codes these strings.</p>
+ * <p>This enum is the shared contract between the sentiment analysis task
+ * (4.3 b), which decides a post's sentiment, and the statistical analysis
+ * task (4.3 c), which counts posts per sentiment. Both tasks must use this
+ * type rather than defining their own.</p>
  *
- * @author Vatsal Raviya
+ * @author Om Patel
  */
 public enum Sentiment {
-    /** More than 70% of the sentiment-bearing tokens were happy. */
+    /** A positive post. */
     HAPPY(":-)"),
-    /** More than 70% of the sentiment-bearing tokens were sad. */
+    /** A negative post. */
     SAD(":-("),
-    /** Neither side passed 70%, or the text carried no sentiment tokens. */
+    /** A post that is neither clearly positive nor clearly negative. */
     NEUTRAL(":-|");
 
-    /** The emoticon shown in the UI for this sentiment. */
     private final String emoticon;
 
     /**
-     * Binds an emoticon to a sentiment constant.
+     * Creates a sentiment constant with its display emoticon.
      *
-     * @param emoticon the emoticon string to display
-     * @author Vatsal Raviya
+     * @param emoticon the emoticon shown for this sentiment
+     * @author Om Patel
      */
     Sentiment(String emoticon) {
         this.emoticon = emoticon;
     }
 
     /**
-     * Returns the emoticon shown in the UI for this sentiment.
+     * Returns the emoticon used to display this sentiment.
      *
-     * @return the emoticon string, for example {@code ":-)"}
-     * @author Vatsal Raviya
+     * @return {@code ":-)"}, {@code ":-("} or {@code ":-|"}
+     * @author Om Patel
      */
-    public String emoticon() {
+    public String getEmoticon() {
         return emoticon;
     }
 }

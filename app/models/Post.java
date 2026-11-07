@@ -5,6 +5,11 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 
+/**
+ * Application-level representation of a single Mastodon post (a "status").
+ * @author Vedant Patel
+ */
+
 public class Post {
     private static final DateTimeFormatter DISPLAY_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC);
@@ -40,6 +45,10 @@ public class Post {
 
     private static String orEmpty(String value) {
         return (value == null) ? "" : value;
+    }
+
+    public String getId() {
+        return id;
     }
 
     public String getAuthorAcct() {

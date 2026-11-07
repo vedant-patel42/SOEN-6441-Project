@@ -6,9 +6,46 @@ lazy val root = (project in file("."))
   .enablePlugins(PlayJava)
   .settings(
     scalaVersion := "2.13.14",
-    libraryDependencies ++= Seq(guice,javaWs),
+
+    libraryDependencies ++= Seq(
+      // Guice: Play's dependency-injection container.
+      guice,
+
+      // javaWs: Play's non-blocking HTTP client, used to call Mastodon.
+      javaWs,
+
+      // Mockito: required by 5.6 for any class that would otherwise call the
+      // live Mastodon API. JUnit itself comes from Play's own test
+      // dependencies, which the PlayJava plugin adds automatically.
+      "org.mockito" % "mockito-core" % "5.11.0" % Test
+    ),
+
+    // sbt-jacoco 3.4.0 bundles a JaCoCo too old to read Java 21 class files
+    // (major version 65), which makes `sbt jacoco` fail. Forcing 0.8.12 fixes
+    // it. Credit: Om Patel found this on the statistical-analysis branch.
+    dependencyOverrides ++= Seq(
+      "org.jacoco" % "org.jacoco.core"   % "0.8.12",
+      "org.jacoco" % "org.jacoco.report" % "0.8.12",
+      "org.jacoco" % "org.jacoco.agent"  % "0.8.12"
+    ),
+
+    // Play generates these: the compiled templates, the router and the reverse
+    // routers. They are not classes we wrote, and 5.6 scopes the 100% branch
+    // coverage requirement to "the classes and methods you wrote".
+    jacocoExcludes := Seq(
+      "views.*",
+      "router.*",
+      "controllers.javascript.*",
+      "controllers.ref.*",
+      "controllers.Reverse*",
+      "controllers.Assets*",
+      "*.Routes*",
+      "*.routes*",
+      "Module"
+    ),
+
     javacOptions ++= Seq("-Xlint:deprecation", "-Xlint:unchecked"),
 
-    // The project (5.4) requires Javadoc for private members too.
+    // The assignment (5.4) requires Javadoc for private members too.
     Compile / doc / javacOptions ++= Seq("-private", "-author", "-Xdoclint:none")
   )
