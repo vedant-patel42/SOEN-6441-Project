@@ -1,0 +1,53 @@
+@*
+* Top Authors page (individual task 4.3 d, Author Analysis).
+*
+* Lists the authors who contributed the most posts among the posts retrieved
+* for a hashtag, ranked by number of posts. Reached from the "Top authors"
+* link above the search results.
+*
+* GenAI disclosure: drafted with Claude (Anthropic), reviewed by the author.
+*
+* @param hashtag      the searched hashtag, without '#'
+* @param stats        ranked authors, possibly empty
+* @param errorMessage friendly error text, or empty when there is no error
+* @author Jeyasurya Chandrasekaran
+*@
+@(hashtag: String, stats: java.util.List[models.AuthorStat], errorMessage: String)
+
+@main("MAWA - Top authors for #" + hashtag) {
+
+<p><a href="@routes.MawaController.search(hashtag)">&larr; Back to results for #@hashtag</a></p>
+
+<h1 class="results-title">
+    Top authors for #@hashtag
+    @if(errorMessage.isEmpty) { <span class="count">@stats.size @if(stats.size == 1) {author} else {authors}</span> }
+</h1>
+
+@if(errorMessage.nonEmpty) {
+<p class="message" role="alert">@errorMessage</p>
+} else {
+@if(stats.isEmpty) {
+<p class="empty">No posts were found for #@hashtag.</p>
+} else {
+<section class="panel">
+    <p>Authors ranked by the number of posts they contributed among the retrieved results.
+        Ties are listed alphabetically by account.</p>
+    <table class="counts authors">
+        <thead>
+        <tr><th>Rank</th><th>Author</th><th>Account</th><th>Posts</th></tr>
+        </thead>
+        <tbody>
+        @for(i <- 0 until stats.size) {
+        <tr>
+            <td>@(i + 1)</td>
+            <td class="author">@stats.get(i).getDisplayName</td>
+            <td class="acct">@@@stats.get(i).getAcct</td>
+            <td>@stats.get(i).getPostCount</td>
+        </tr>
+        }
+        </tbody>
+    </table>
+</section>
+}
+}
+}
