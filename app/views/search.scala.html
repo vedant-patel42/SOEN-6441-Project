@@ -13,7 +13,7 @@
 * @author Vedant Patel
 *@
 @import scala.jdk.CollectionConverters._
-@(vm: models.SearchViewModel, stats: models.PostStatistics)
+@(vm: models.SearchViewModel, stats: models.PostStatistics, sentiments: java.util.List[models.Sentiment], overallSentiment: models.Sentiment)
 
 @main("MAWA - #" + vm.getHashtag) {
 
@@ -32,6 +32,8 @@
 <h1 class="results-title">
     Results for #@vm.getHashtag
     <span class="count">@vm.getPosts.size posts</span>
+    @* ----- Individual part: sentiment (Vatsal Raviya), section 4.3 ----- *@
+    <span class="sentiment-overall" title="Overall sentiment for this search">@overallSentiment.name().toLowerCase() @overallSentiment.getEmoticon()</span>
 </h1>
 
 @* ----- Individual part: post readability (Vedant Patel), section 4.3 ----- *@
@@ -80,7 +82,7 @@
 <p class="empty">No posts were found for #@vm.getHashtag.</p>
 } else {
 <ol class="posts">
-    @for(post <- vm.getPosts.asScala) {
+    @for((post, sentiment) <- vm.getPosts.asScala.zip(sentiments.asScala)) {
     <li class="post">
         <div class="post-head">
             <span class="author">@post.getAuthorDisplayName</span>
@@ -88,6 +90,8 @@
             <span class="meta">@post.getCreatedAtDisplay</span>
             <span class="badge">@post.getLanguage</span>
             <span class="badge">@post.getVisibility</span>
+            @* Individual part: sentiment (Vatsal Raviya) *@
+            <span class="badge sentiment-badge" title="Post sentiment">@sentiment.name().toLowerCase() @sentiment.getEmoticon()</span>
         </div>
 
         <p class="content">@post.getContentText</p>
