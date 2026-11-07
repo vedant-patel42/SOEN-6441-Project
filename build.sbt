@@ -6,12 +6,17 @@ lazy val root = (project in file("."))
   .enablePlugins(PlayJava)
   .settings(
     scalaVersion := "2.13.14",
-    libraryDependencies ++= Seq(guice,javaWs,      // JUnit 4 plus the sbt test interface that discovers and runs it.
-      "com.github.sbt" % "junit-interface" % "0.13.3" % Test,
+
+    libraryDependencies ++= Seq(
+      // Guice: Play's dependency-injection container.
+      guice,
+
+      // javaWs: Play's non-blocking HTTP client, used to call Mastodon.
+      javaWs,
 
       // Mockito: required by 5.6 for any class that would otherwise call the
-      // live Mastodon API. The readability classes need no mocks - they are
-      // pure functions - but MastodonClient and the controller will.
+      // live Mastodon API. JUnit itself comes from Play's own test
+      // dependencies, which the PlayJava plugin adds automatically.
       "org.mockito" % "mockito-core" % "5.11.0" % Test
     ),
 
@@ -26,9 +31,7 @@ lazy val root = (project in file("."))
 
     // Play generates these: the compiled templates, the router and the reverse
     // routers. They are not classes we wrote, and 5.6 scopes the 100% branch
-    // coverage requirement to "the classes and methods you wrote". Without
-    // these exclusions the report measures thousands of generated branches and
-    // the target becomes unreachable.
+    // coverage requirement to "the classes and methods you wrote".
     jacocoExcludes := Seq(
       "views.*",
       "router.*",
@@ -40,8 +43,9 @@ lazy val root = (project in file("."))
       "*.routes*",
       "Module"
     ),
+
     javacOptions ++= Seq("-Xlint:deprecation", "-Xlint:unchecked"),
 
-    // The project (5.4) requires Javadoc for private members too.
+    // The assignment (5.4) requires Javadoc for private members too.
     Compile / doc / javacOptions ++= Seq("-private", "-author", "-Xdoclint:none")
   )
