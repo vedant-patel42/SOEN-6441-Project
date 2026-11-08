@@ -3,6 +3,7 @@ package controllers;
 import models.PageCursor;
 import models.Pagination;
 import models.Post;
+import models.WordStats;
 import models.SearchViewModel;
 import models.Sentiment;
 import play.mvc.Controller;
@@ -21,6 +22,9 @@ import javax.inject.Inject;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
@@ -48,7 +52,11 @@ public class MawaController extends Controller {
     private final ReadabilityAnalyzer readabilityAnalyzer;
     private final StatisticsAnalyzer statisticsAnalyzer;
     private final SentimentAnalyzer sentimentAnalyzer;
+    private final WordStats wordStats;
 
+    private final ConcurrentMap<String, List<Post>> postCache =
+            new ConcurrentHashMap<>();
+    
     /** Ranks authors by number of posts (individual task 4.3 d, Jeyasurya Chandrasekaran). */
     private final AuthorAnalyzer authorAnalyzer;
 
@@ -58,13 +66,14 @@ public class MawaController extends Controller {
     @Inject
     public MawaController(MastodonConfig config, MastodonClient client, ReadabilityAnalyzer readabilityAnalyzer,
                           StatisticsAnalyzer statisticsAnalyzer, SentimentAnalyzer sentimentAnalyzer,
-                          AuthorAnalyzer authorAnalyzer){
+                          AuthorAnalyzer authorAnalyzer,WordStats wordStats){
         this.client = client;
         this.config = config;
         this.readabilityAnalyzer = readabilityAnalyzer;
         this.statisticsAnalyzer = statisticsAnalyzer;
         this.sentimentAnalyzer = sentimentAnalyzer;
         this.authorAnalyzer = authorAnalyzer;
+        this.wordStats = wordStats;
     }
 
     public CompletionStage<Result> index() {
@@ -119,6 +128,7 @@ public class MawaController extends Controller {
                     if (error != null) {
                         return renderError(tag, error);
                     }
+                    postCache.put(tag.toLowerCase(Locale.ROOT), posts);
                     return ok(views.html.search.render(
                             viewModel(tag, posts),
                             statisticsAnalyzer.analyze(posts),
@@ -207,6 +217,33 @@ public class MawaController extends Controller {
                     }
                     return ok(views.html.authors.render(tag, authorAnalyzer.topAuthors(posts)));
                 });
+    }
+    /**
+     * Displays word statistics for a previously searched hashtag.
+     *
+     * @param hashtag hashtag searched by the user
+     * @return Word statistics page
+     * @author Ajita Jane Antony Vincent
+     */
+    public CompletionStage<Result> wordStats(String hashtag) {
+        String tag = (hashtag == null) ? "" : hashtag.trim();
+    
+        if (!VALID_HASHTAG.matcher(tag).matches()) {
+            return CompletableFuture.completedFuture(
+                    badRequest("Please enter a valid hashtag."));
+        }
+    
+        List<Post> posts = postCache.get(tag.toLowerCase(Locale.ROOT));
+    
+        if (posts == null) {
+            return CompletableFuture.completedFuture(
+                    notFound("Please search for this hashtag first."));
+        }
+    
+        Map<String, Long> stats = wordStats.calculateWordStats(posts);
+    
+        return CompletableFuture.completedFuture(
+                ok(views.html.wordStats.render(tag, stats)));
     }
 
     private SearchViewModel viewModel(String hashtag, List<Post> posts) {
