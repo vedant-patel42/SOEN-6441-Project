@@ -3,6 +3,7 @@ package controllers;
 import models.PageCursor;
 import models.Pagination;
 import models.Post;
+import models.WordStats;
 import models.SearchViewModel;
 import models.Sentiment;
 import play.mvc.Controller;
@@ -24,6 +25,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
