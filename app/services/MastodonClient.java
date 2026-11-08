@@ -4,8 +4,10 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import models.PageCursor;
 import models.Post;
 import play.libs.ws.WSClient;
+import play.libs.ws.WSRequest;
 import play.libs.ws.WSResponse;
 
 import java.net.URLEncoder;
@@ -26,15 +28,50 @@ public class MastodonClient {
         this.mastodonConfig = mastodonConfig;
     }
 
+    /**
+     * Fetches the first (newest) page of a hashtag timeline.
+     *
+     * <p>Kept so existing callers still compile; it is the same as
+     * {@link #fetchHashtagTimeline(String, PageCursor)} with
+     * {@link PageCursor#first()}.</p>
+     *
+     * @param hashtag hashtag without the leading '#'
+     * @return the posts of the first page, newest first
+     * @author Om Patel
+     */
     public CompletionStage<List<Post>> fetchHashtagTimeline(String hashtag){
+        return fetchHashtagTimeline(hashtag, PageCursor.first());
+    }
+
+    /**
+     * Fetches one page of a hashtag timeline (sections 4.1 and 5.1).
+     *
+     * <p>Every request is capped by Mastodon's {@code limit} parameter. Further
+     * pages are requested with Mastodon's own paging parameters instead of one
+     * large download: {@code max_id} for older posts, {@code min_id} for newer
+     * ones. The call is non-blocking.</p>
+     *
+     * @param hashtag hashtag without the leading '#'
+     * @param cursor  which page to fetch
+     * @return the posts of that page, newest first
+     * @author Om Patel
+     */
+    public CompletionStage<List<Post>> fetchHashtagTimeline(String hashtag, PageCursor cursor){
         String url = mastodonConfig.getInstance() + TAG_TIMELINE_PATH + URLEncoder.encode(hashtag, StandardCharsets.UTF_8);
 
-        return ws.url(url)
+        WSRequest request = ws.url(url)
                 .addHeader("Authorization","Bearer " + mastodonConfig.getAccessToken())
                 .addHeader("Accept", "application/json")
                 .addQueryParameter("limit",String.valueOf(mastodonConfig.getPageSize()))
-                .setRequestTimeout(Duration.ofMillis(mastodonConfig.getTimeOutMs()))
-                .get()
+                .setRequestTimeout(Duration.ofMillis(mastodonConfig.getTimeOutMs()));
+        if (cursor.hasMaxId()) {
+            request = request.addQueryParameter("max_id", cursor.getMaxId());
+        }
+        if (cursor.hasMinId()) {
+            request = request.addQueryParameter("min_id", cursor.getMinId());
+        }
+
+        return request.get()
                 .thenApply(WSResponse::asJson)
                 .thenApply(PostMapper::toPosts);
     }

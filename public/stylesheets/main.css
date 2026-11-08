@@ -162,6 +162,28 @@ button:hover { filter: brightness(1.1); }
 .stats-item .pct { color: var(--muted); font-size: 0.78rem; font-weight: 400; }
 .stats-note { margin: 10px 0 0; color: var(--muted); font-size: 0.82rem; }
 
+/* pagination (Om Patel) */
+
+.pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  margin: 20px 0 0;
+}
+.pager-link {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.pager-link:hover { background: var(--accent-soft); }
+.pager-link.disabled { color: var(--muted); opacity: 0.55; pointer-events: none; }
+.pager-page { color: var(--muted); font-size: 0.9rem; }
+
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #15171a;
