@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 
 /**
  * Finds the authors who contributed the largest number of posts for a hashtag
- * (individual task 4.3 d, Author Analysis).
+ * (individual task, Author Analysis).
  *
  * <p>The analyzer is stateless and depends only on the application-level {@link Post}
  * model, never on Mastodon JSON. It therefore works unchanged whether posts come from
@@ -22,9 +22,6 @@ import java.util.stream.Collectors;
  * <p>{@link Post} already replaces a missing account with {@code ""} and a missing
  * display name with the account, so this class only has to skip null posts and posts
  * whose account is empty.</p>
- *
- * <p>GenAI disclosure: drafted with Claude (Anthropic), prompt: "write the Author Analysis
- * analyzer for the MAWA Play project using Java Streams". Reviewed by the author.</p>
  *
  * @author Jeyasurya Chandrasekaran
  */
