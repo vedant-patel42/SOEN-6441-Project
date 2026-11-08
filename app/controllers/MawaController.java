@@ -180,13 +180,12 @@ public class MawaController extends Controller {
 
     /**
      * Shows the authors who contributed the most posts for a hashtag
-     * (individual task 4.3 d, Author Analysis). The ranking itself is computed by
+     * (individual task, Author Analysis). The ranking itself is computed by
      * {@link AuthorAnalyzer}; this action only validates input, picks the view and
      * sets the HTTP status. Mastodon failures go through the shared
      * {@link #renderError(String, Throwable)}, so both pages report errors the same way.
      * It is non-blocking: the result is a chained CompletionStage.
      *
-     * <p>GenAI disclosure: drafted with Claude (Anthropic), reviewed by the author.</p>
      *
      * @param hashtag hashtag without the '#'
      * @return 200 with the ranking (or an empty-state message), 400 for a missing or
