@@ -111,6 +111,30 @@ public class MawaController extends Controller {
                         Pagination.of(cursor, posts, config.getPageSize()))));
     }
 
+    /**
+     * Shows one post on its own page, with its readability scores.
+     *
+     * @param id      Mastodon status id, from the path
+     * @param hashtag hashtag the post was listed under; may be empty
+     * @return a stage completing with the details page, or 404
+     * @author Vedant Patel
+     */
+    public CompletionStage<Result> postDetails(String id, String hashtag) {
+        String tag = (hashtag == null) ? "" : hashtag.trim();
+        Optional<Post> post = service.cachedPost(tag, id);
+
+        if (post.isEmpty()) {
+            return CompletableFuture.completedFuture(
+                    notFound(views.html.index.render(tag,
+                            "That post is no longer available. Please run the search again.")));
+        }
+
+        ReadabilityScore score = readabilityAnalyzer.analyzePost(post.get());
+
+        return CompletableFuture.completedFuture(
+                ok(views.html.postDetails.render(post.get(), score, tag)));
+    }
+
     private SearchViewModel viewModel(String hashtag, List<Post> posts) {
         Map<String, ReadabilityScore> perPost = new LinkedHashMap<>();
         for (Post post : posts) {

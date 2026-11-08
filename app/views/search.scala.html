@@ -86,7 +86,10 @@
     @for((post, sentiment) <- vm.getPosts.asScala.zip(sentiments.asScala)) {
     <li class="post">
         <div class="post-head">
-            <span class="author">@post.getAuthorDisplayName</span>
+            <a class="author"
+               href="@routes.MawaController.postDetails(post.getId, vm.getHashtag)">
+                @post.getAuthorDisplayName
+            </a>
             <span class="acct">@@@post.getAuthorAcct</span>
             <span class="meta">@post.getCreatedAtDisplay</span>
             <span class="badge">@post.getLanguage</span>
@@ -111,6 +114,14 @@
                 </span>
             }
             }
+
+            @* Individual part: post readability (Vedant Patel) - section 4.3
+            * requires the item details on a new page, reached by clicking a
+            * result item. *@
+            <a class="details"
+               href="@routes.MawaController.postDetails(post.getId, vm.getHashtag)">
+                Details
+            </a>
 
             @if(post.getUrl.nonEmpty) {
             <a href="@post.getUrl" rel="noopener noreferrer" target="_blank">

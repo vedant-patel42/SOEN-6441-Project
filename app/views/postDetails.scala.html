@@ -1,0 +1,92 @@
+@*
+* Item details page.
+*
+* Individual part: post readability (Vedant Patel). Section 4.3 requires the
+* item details to be shown on a new page when a result item is clicked, with
+* the readability of its description.
+*
+* The counts the scores were derived from are shown alongside them, and the two
+* formulas below, so that the numbers can be checked rather than taken on
+* trust.
+*
+* @param post    the post to display
+* @param score   its readability
+* @param hashtag the hashtag it was listed under, for the back link
+* @author Vedant Patel
+*@
+@(post: models.Post, score: services.analysis.ReadabilityScore, hashtag: String)
+
+@main("MAWA - post by " + post.getAuthorDisplayName) {
+
+<p>
+    <a class="back-link" href="@routes.MawaController.search(hashtag, "", "", 1)">
+    &laquo; Back to #@hashtag
+    </a>
+</p>
+
+<article class="panel post-detail">
+    <h1>@post.getAuthorDisplayName</h1>
+    <p class="acct">@@@post.getAuthorAcct</p>
+
+    <dl class="detail-grid">
+        <dt>Published</dt>  <dd>@post.getCreatedAtDisplay</dd>
+        <dt>Language</dt>   <dd>@post.getLanguage</dd>
+        <dt>Visibility</dt> <dd>@post.getVisibility</dd>
+        <dt>Status id</dt>  <dd>@post.getId</dd>
+        <dt>Original</dt>
+        <dd>
+            @if(post.getUrl.nonEmpty) {
+            <a href="@post.getUrl" rel="noopener noreferrer" target="_blank">@post.getUrl</a>
+            } else {
+            <span class="muted">not available</span>
+            }
+        </dd>
+    </dl>
+
+    <h2>Content</h2>
+    <p class="content large">@post.getContentText</p>
+
+    @* Individual part: post readability (Vedant Patel), section 4.3 *@
+    <h2>Readability</h2>
+
+    @if(score.isEmpty) {
+    <p class="muted">
+        This post does not contain enough prose to score. URLs and
+        @@-mentions are excluded from the counts, so a post made only of
+        links, mentions or emoji has nothing to measure.
+    </p>
+    } else {
+    <div class="stat-grid">
+        <div class="stat">
+            <span class="stat-value">@score.getGradeLevelRounded</span>
+            <span class="stat-label">Flesch&ndash;Kincaid Grade Level</span>
+        </div>
+        <div class="stat">
+            <span class="stat-value">@score.getReadingEaseRounded</span>
+            <span class="stat-label">
+            Flesch Reading Ease &mdash; @score.getReadingEaseLabel
+          </span>
+        </div>
+    </div>
+
+    <table class="counts">
+        <caption>Counts the scores were computed from</caption>
+        <tr><th>Words</th>     <td>@score.getWords</td></tr>
+        <tr><th>Sentences</th> <td>@score.getSentences</td></tr>
+        <tr><th>Syllables</th> <td>@score.getSyllables</td></tr>
+    </table>
+
+    <p class="muted formula">
+        Reading Ease = 206.835 &minus; 1.015 &times; (words / sentences)
+        &minus; 84.6 &times; (syllables / words)<br>
+        Grade Level = 0.39 &times; (words / sentences)
+        + 11.8 &times; (syllables / words) &minus; 15.59
+    </p>
+    <p class="muted">
+        URLs and @@-mentions are excluded from the counts: a link counts as one
+        very long word and would distort both scores. The content above is
+        shown in full.
+    </p>
+    }
+</article>
+}
