@@ -10,10 +10,11 @@
 *
 * @param vm everything the page needs, assembled by MawaController
 * @param stats post statistics shown at the top (individual part: statistical analysis, Om Patel)
+* @param pager Previous / Next page links under the results (5.1 pagination, Om Patel)
 * @author Vedant Patel
 *@
 @import scala.jdk.CollectionConverters._
-@(vm: models.SearchViewModel, stats: models.PostStatistics, sentiments: java.util.List[models.Sentiment], overallSentiment: models.Sentiment)
+@(vm: models.SearchViewModel, stats: models.PostStatistics, sentiments: java.util.List[models.Sentiment], overallSentiment: models.Sentiment, pager: models.Pagination)
 
 @main("MAWA - #" + vm.getHashtag) {
 
@@ -121,4 +122,6 @@
     }
 </ol>
 }
+
+@pagination(vm.getHashtag, pager)
 }
