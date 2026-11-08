@@ -5,7 +5,7 @@ import models.SearchViewModel;
 import models.Sentiment;
 import play.mvc.Controller;
 import play.mvc.Result;
-import services.MastodonClient;
+import services.MastodonService;
 import services.MastodonConfig;
 import services.analysis.ReadabilityAnalyzer;
 import services.analysis.ReadabilityScore;
@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.stream.Collectors;
+import java.util.Optional;
 
 /**
  * The single controller for MAWA, as required by section 5.3 of the project.
@@ -37,15 +38,15 @@ import java.util.stream.Collectors;
  */
 public class MawaController extends Controller {
     private final MastodonConfig config;
-    private final MastodonClient client;
+    private final MastodonService service;
     private final ReadabilityAnalyzer readabilityAnalyzer;
     private final StatisticsAnalyzer statisticsAnalyzer;
     private final SentimentAnalyzer sentimentAnalyzer;
 
     @Inject
-    public MawaController(MastodonConfig config, MastodonClient client, ReadabilityAnalyzer readabilityAnalyzer,
+    public MawaController(MastodonConfig config, MastodonService service, ReadabilityAnalyzer readabilityAnalyzer,
                           StatisticsAnalyzer statisticsAnalyzer, SentimentAnalyzer sentimentAnalyzer){
-        this.client = client;
+        this.service = service;
         this.config = config;
         this.readabilityAnalyzer = readabilityAnalyzer;
         this.statisticsAnalyzer = statisticsAnalyzer;
@@ -73,7 +74,7 @@ public class MawaController extends Controller {
 
         String tag = hashtag.trim();
 
-        return client.fetchHashtagTimeline(tag)
+        return service.search(tag, Optional.empty())
                 .thenApply((List<Post> posts) -> ok(views.html.search.render(
                         viewModel(tag, posts),
                         statisticsAnalyzer.analyze(posts),

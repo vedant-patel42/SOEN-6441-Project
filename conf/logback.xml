@@ -1,0 +1,21 @@
+<configuration>
+
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%coloredLevel %logger{20} - %message%n%xException{10}</pattern>
+        </encoder>
+    </appender>
+
+    <!-- Our own classes: show everything, including cache hits and misses. -->
+    <logger name="services" level="DEBUG"/>
+    <logger name="controllers" level="DEBUG"/>
+
+    <!-- Play's own framework logging: keep it quiet. -->
+    <logger name="play" level="INFO"/>
+    <logger name="application" level="INFO"/>
+
+    <root level="WARN">
+        <appender-ref ref="STDOUT"/>
+    </root>
+
+</configuration>
