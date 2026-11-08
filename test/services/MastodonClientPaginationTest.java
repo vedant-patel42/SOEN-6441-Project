@@ -66,6 +66,7 @@ public class MastodonClientPaginationTest {
         JsonNode body = Json.parse("[{\"id\":\"20\",\"content\":\"<p>b</p>\"},"
                 + "{\"id\":\"10\",\"content\":\"<p>a</p>\"}]");
         when(response.asJson()).thenReturn(body);
+        when(response.getStatus()).thenReturn(200);
         when(ws.url(anyString())).thenReturn(request);
         when(request.get()).thenReturn(CompletableFuture.completedFuture(response));
 
