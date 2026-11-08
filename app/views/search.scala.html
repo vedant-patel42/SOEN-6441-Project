@@ -28,6 +28,10 @@
     </form>
 </section>
 
+<a href="@routes.MawaController.wordStats(vm.getHashtag())">
+    View Word Statistics
+</a>
+
 @if(!vm.isEmpty) { @statistics(stats) }
 
 <h1 class="results-title">
