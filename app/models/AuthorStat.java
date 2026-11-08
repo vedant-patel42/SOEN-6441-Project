@@ -6,10 +6,6 @@ import java.util.Objects;
  * Immutable summary of how many posts one author contributed to a hashtag search.
  * Used by the Top Authors page (individual task d, Author Analysis).
  *
- * <p>GenAI disclosure: this class was drafted with Claude (Anthropic) using the prompt
- * "write the Author Analysis model class for the MAWA Play project", then reviewed and
- * adapted by the author.</p>
- *
  * @author Jeyasurya Chandrasekaran
  */
 public final class AuthorStat {
