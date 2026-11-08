@@ -12,7 +12,7 @@ import static org.junit.Assert.*;
 /**
  * Unit tests for WordStats.
  *
- * @author Jeyasurya Chandrasekaran
+ * @author Ajita Jane Antony Vincent
  */
 public class WordStatsTest {
 
