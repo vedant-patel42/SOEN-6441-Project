@@ -27,7 +27,7 @@ public class MastodonConfig {
     public String getInstance() {return instance;}
     public String getAccessToken() {return accessToken;}
     public int getPageSize() {return pageSize;}
-    public int getTimeoutMs() {return timeOutMs;}
+    public int getTimeOutMs() {return timeOutMs;}
 
     public boolean isConfigured() {
         return !instance.isEmpty() && !accessToken.isEmpty();

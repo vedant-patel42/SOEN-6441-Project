@@ -1,30 +1,50 @@
 package services;
 
-import models.Post;
-
-import javax.inject.Inject;
-import javax.inject.Singleton;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import javax.inject.Inject;
+import javax.inject.Singleton;
+import models.PageCursor;
+import models.Post;
 
 /**
  * Default {@link MastodonService}: a cache in front of a {@link MastodonClient}.
+ *
+ * <p>This class has no knowledge of HTTP or JSON, so substituting the streaming
+ * client for the REST one in Delivery 2 requires no change here (section 8).</p>
+ *
+ * <p>{@code @Singleton} matters. Without it Guice would construct a new
+ * instance per injection; each would hold its own {@link SearchCache} reference
+ * and, more importantly, a non-singleton cache would start empty on every
+ * request. The feature would appear to work while caching nothing.</p>
+ *
+ * <p>Generated with assistance from Claude (Anthropic), prompt: "Play Java
+ * caching service returning a completed future on a cache hit and delegating to
+ * a client on a miss". Reviewed by the author.</p>
+ *
  * @author Vedant Patel
  */
-
 @Singleton
-public class MastodonServiceImpl implements MastodonService{
+public class MastodonServiceImpl implements MastodonService {
 
-    private final MastodonClient client;
-    private final SearchCache cache;
-
-    /** Logs cache hits and misses, so the caching strategy is observable. */
+    /**
+     * Logs cache hits and misses, so that the caching strategy required by
+     * section 5.3 is observable at run time rather than only in the tests.
+     */
     private static final org.slf4j.Logger logger =
             org.slf4j.LoggerFactory.getLogger(MastodonServiceImpl.class);
 
+    /** The boundary to Mastodon. */
+    private final MastodonClient client;
+
+    /** Page and per-hashtag cache. */
+    private final SearchCache cache;
+
     /**
+     * Creates the service.
+     *
      * @param client boundary to Mastodon; a fake is injected in tests
      * @param cache  the shared cache
      */
@@ -34,21 +54,33 @@ public class MastodonServiceImpl implements MastodonService{
         this.cache = cache;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A cache hit is returned as an already-completed stage. Repeating a
+     * search therefore issues no HTTP request at all (section 5.3) while the
+     * controller still sees one uniform asynchronous result and needs no branch
+     * of its own (section 5.5).</p>
+     *
+     * <p>The page is written to the cache inside {@code thenApply}, so it is
+     * stored only once the request has actually succeeded. A failed request
+     * caches nothing and will be retried on the next search.</p>
+     */
     @Override
-    public CompletionStage<List<Post>> search(String hashtag, Optional<String> maxId) {
-        Optional<List<Post>> cached = cache.getPage(hashtag, maxId);
+    public CompletionStage<List<Post>> search(String hashtag, PageCursor cursor) {
+        Optional<List<Post>> cached = cache.getPage(hashtag, cursor);
         if (cached.isPresent()) {
-            logger.info("Cache HIT  #{} (cursor {}) - {} posts, no API call",
-                    hashtag, maxId.orElse("newest"), cached.get().size());
+            logger.info("Cache HIT  #{} (page {}) - {} posts, no API call",
+                    hashtag, cursor.getPage(), cached.get().size());
             return CompletableFuture.completedFuture(cached.get());
         }
 
-        logger.info("Cache MISS #{} (cursor {}) - calling Mastodon",
-                hashtag, maxId.orElse("newest"));
+        logger.info("Cache MISS #{} (page {}) - calling Mastodon",
+                hashtag, cursor.getPage());
 
-        return client.fetchHashtagTimeline(hashtag, maxId)
+        return client.fetchHashtagTimeline(hashtag, cursor)
                 .thenApply(posts -> {
-                    cache.putPage(hashtag, maxId, posts);
+                    cache.putPage(hashtag, cursor, posts);
                     return posts;
                 });
     }
@@ -64,6 +96,10 @@ public class MastodonServiceImpl implements MastodonService{
 
     /**
      * {@inheritDoc}
+     *
+     * <p>When a hashtag is given, that hashtag's accumulation is searched
+     * first; if the post is not there - or no hashtag was given, as happens on a
+     * shared or bookmarked details URL - every cached hashtag is searched.</p>
      */
     @Override
     public Optional<Post> cachedPost(String hashtag, String id) {

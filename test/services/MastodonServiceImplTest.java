@@ -1,28 +1,51 @@
 package services;
 
-import models.Post;
-import org.junit.Before;
-import org.junit.Test;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
-
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import models.PageCursor;
+import models.Post;
+import org.junit.Before;
+import org.junit.Test;
 
 /**
  * Unit tests for {@link MastodonServiceImpl}.
+ *
+ * <p>These tests are the demonstration that section 5.3 is satisfied: the
+ * headline requirement, "do not query the API multiple times with the same
+ * hashtag", is asserted directly by counting calls on a fake client. No test
+ * here touches the network, which section 5.6 requires.</p>
+ *
+ * <p>Partitioned by what the service decides: cache hit against cache miss,
+ * same key against different key, a failed request, and the lookup paths used
+ * by an item-details page.</p>
+ *
+ * <p>{@code join()} is used to read the completed stages. Section 5.6 permits
+ * that inside a test, and only inside a test.</p>
+ *
+ * <p>Generated with assistance from Claude (Anthropic), prompt: "JUnit tests
+ * proving a caching service calls its client once for repeated identical
+ * searches, using a hand-written fake". Reviewed by the author.</p>
  *
  * @author Vedant Patel
  */
 public class MastodonServiceImplTest {
 
+    /** Posts the fake client returns. */
     private List<Post> posts;
+
+    /** The fake standing in for the real HTTP client. */
     private FakeMastodonClient client;
+
+    /** The cache the service under test uses. */
     private SearchCache cache;
+
+    /** The service under test. */
     private MastodonServiceImpl service;
 
     /** Rebuilds the whole graph before each test, so none shares cache state. */
@@ -48,7 +71,7 @@ public class MastodonServiceImplTest {
     /** A first search is a cache miss and must reach the client exactly once. */
     @Test
     public void firstSearchCallsTheClientOnce() {
-        List<Post> result = service.search("java", Optional.empty()).toCompletableFuture().join();
+        List<Post> result = service.search("java", PageCursor.first()).toCompletableFuture().join();
 
         assertEquals(1, client.callCount());
         assertEquals(2, result.size());
@@ -63,8 +86,8 @@ public class MastodonServiceImplTest {
      */
     @Test
     public void repeatedSearchDoesNotCallTheClientAgain() {
-        List<Post> first = service.search("java", Optional.empty()).toCompletableFuture().join();
-        List<Post> second = service.search("java", Optional.empty()).toCompletableFuture().join();
+        List<Post> first = service.search("java", PageCursor.first()).toCompletableFuture().join();
+        List<Post> second = service.search("java", PageCursor.first()).toCompletableFuture().join();
 
         assertEquals(1, client.callCount());
         assertEquals(first.size(), second.size());
@@ -75,8 +98,8 @@ public class MastodonServiceImplTest {
     /** Partition: a different hashtag is a different key and must reach the client. */
     @Test
     public void differentHashtagCallsTheClientAgain() {
-        service.search("java", Optional.empty()).toCompletableFuture().join();
-        service.search("python", Optional.empty()).toCompletableFuture().join();
+        service.search("java", PageCursor.first()).toCompletableFuture().join();
+        service.search("python", PageCursor.first()).toCompletableFuture().join();
 
         assertEquals(2, client.callCount());
         assertEquals(Arrays.asList("java", "python"), client.requestedHashtags());
@@ -85,20 +108,22 @@ public class MastodonServiceImplTest {
     /** Partition: the same hashtag with a cursor is a different page. */
     @Test
     public void differentCursorCallsTheClientAgain() {
-        service.search("java", Optional.empty()).toCompletableFuture().join();
-        service.search("java", Optional.of("2")).toCompletableFuture().join();
+        service.search("java", PageCursor.first()).toCompletableFuture().join();
+        service.search("java", PageCursor.of("2", "", 2)).toCompletableFuture().join();
 
         assertEquals(2, client.callCount());
-        assertEquals(Optional.empty(), client.requestedCursors().get(0));
-        assertEquals(Optional.of("2"), client.requestedCursors().get(1));
+        assertEquals(PageCursor.first(), client.requestedCursors().get(0));
+        assertEquals("2", client.requestedCursors().get(1).getMaxId());
+        assertEquals(2, client.requestedCursors().get(1).getPage());
     }
 
     /** The cursor must be passed through to the client unchanged. */
     @Test
     public void cursorIsForwardedToTheClient() {
-        service.search("java", Optional.of("12345")).toCompletableFuture().join();
+        service.search("java", PageCursor.of("12345", "", 2)).toCompletableFuture().join();
 
-        assertEquals(Optional.of("12345"), client.requestedCursors().get(0));
+        assertEquals("12345", client.requestedCursors().get(0).getMaxId());
+        assertEquals("", client.requestedCursors().get(0).getMinId());
     }
 
     /**
@@ -110,7 +135,7 @@ public class MastodonServiceImplTest {
         client.failWith(new IllegalStateException("Mastodon unavailable"));
 
         try {
-            service.search("java", Optional.empty()).toCompletableFuture().join();
+            service.search("java", PageCursor.first()).toCompletableFuture().join();
         } catch (CompletionException expected) {
             assertEquals("Mastodon unavailable", expected.getCause().getMessage());
         }
@@ -122,7 +147,7 @@ public class MastodonServiceImplTest {
     /** After a search, the accumulated posts are available without a further call. */
     @Test
     public void cachedPostsAreAvailableWithoutAFurtherCall() {
-        service.search("java", Optional.empty()).toCompletableFuture().join();
+        service.search("java", PageCursor.first()).toCompletableFuture().join();
 
         List<Post> all = service.cachedPostsFor("java");
 
@@ -146,7 +171,7 @@ public class MastodonServiceImplTest {
     /** Partition for cachedPost: the hashtag is given and holds the post. */
     @Test
     public void findsCachedPostByHashtagAndId() {
-        service.search("java", Optional.empty()).toCompletableFuture().join();
+        service.search("java", PageCursor.first()).toCompletableFuture().join();
 
         Optional<Post> found = service.cachedPost("java", "2");
 
@@ -161,7 +186,7 @@ public class MastodonServiceImplTest {
      */
     @Test
     public void findsCachedPostWithoutAHashtag() {
-        service.search("java", Optional.empty()).toCompletableFuture().join();
+        service.search("java", PageCursor.first()).toCompletableFuture().join();
 
         assertTrue(service.cachedPost("", "2").isPresent());
         assertTrue(service.cachedPost(null, "2").isPresent());
@@ -173,7 +198,7 @@ public class MastodonServiceImplTest {
      */
     @Test
     public void fallsBackToOtherHashtagsWhenNotFoundInTheGivenOne() {
-        service.search("python", Optional.empty()).toCompletableFuture().join();
+        service.search("python", PageCursor.first()).toCompletableFuture().join();
 
         Optional<Post> found = service.cachedPost("java", "2");
 
@@ -184,7 +209,7 @@ public class MastodonServiceImplTest {
     /** Partition for cachedPost: the id is in no cached hashtag at all. */
     @Test
     public void cachedPostMissesForUnknownId() {
-        service.search("java", Optional.empty()).toCompletableFuture().join();
+        service.search("java", PageCursor.first()).toCompletableFuture().join();
 
         assertTrue(service.cachedPost("java", "999").isEmpty());
     }

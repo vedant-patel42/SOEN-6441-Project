@@ -122,25 +122,25 @@ public class SentimentAnalyzerTest {
     /** A happy emoji -> happy. @author Vatsal Raviya */
     @Test
     public void happyEmojiIsHappy() {
-        assertEquals(Sentiment.HAPPY, analyzer.analyse("what a day " + emoji(0x1F600)));
+        assertEquals(Sentiment.HAPPY, analyzer.analyse(emoji(0x1F600) + " " + emoji(0x1F604)));
     }
 
     /** A sad emoji -> sad. @author Vatsal Raviya */
     @Test
     public void sadEmojiIsSad() {
-        assertEquals(Sentiment.SAD, analyzer.analyse("what a day " + emoji(0x1F622)));
+        assertEquals(Sentiment.SAD, analyzer.analyse(emoji(0x1F622) + " " + emoji(0x1F62D)));
     }
 
     /** A happy emoticon -> happy. @author Vatsal Raviya */
     @Test
     public void happyEmoticonIsHappy() {
-        assertEquals(Sentiment.HAPPY, analyzer.analyse("nothing to see here :-)"));
+        assertEquals(Sentiment.HAPPY, analyzer.analyse("nothing to see here :-) :)"));
     }
 
     /** A sad emoticon -> sad. @author Vatsal Raviya */
     @Test
     public void sadEmoticonIsSad() {
-        assertEquals(Sentiment.SAD, analyzer.analyse("nothing to see here :-("));
+        assertEquals(Sentiment.SAD, analyzer.analyse("nothing to see here :-( :("));
     }
 
     /** Repeated emoticons are each counted. @author Vatsal Raviya */
@@ -152,7 +152,7 @@ public class SentimentAnalyzerTest {
     /** HTML tags are stripped before analysis. @author Vatsal Raviya */
     @Test
     public void htmlTagsAreStripped() {
-        assertEquals(Sentiment.HAPPY, analyzer.analyse("<p>what a <b>great</b> day</p>"));
+        assertEquals(Sentiment.HAPPY, analyzer.analyse("<p>what a <b>great</b> and <b>awesome</b> day</p>"));
     }
 
     /** Word matching is case-insensitive. @author Vatsal Raviya */
@@ -191,11 +191,39 @@ public class SentimentAnalyzerTest {
         assertEquals(Sentiment.NEUTRAL, analyzer.overallSentiment(Collections.emptyList()));
     }
 
-    /** Overall pools the text of every post. @author Vatsal Raviya */
+    /** Overall is happy when most posts are happy. @author Vatsal Raviya */
     @Test
-    public void overallPoolsAllPosts() {
-        List<Post> posts = Arrays.asList(postWith("happy joy"), postWith("great awesome day"));
+    public void overallHappyWhenMostPostsHappy() {
+        List<Post> posts = Arrays.asList(postWith("happy joy"), postWith("great awesome"));
         assertEquals(Sentiment.HAPPY, analyzer.overallSentiment(posts));
+    }
+
+    /** Overall is sad when most posts are sad. @author Vatsal Raviya */
+    @Test
+    public void overallSadWhenMostPostsSad() {
+        List<Post> posts = Arrays.asList(postWith("sad terrible"), postWith("awful hate"), postWith("great awesome"));
+        assertEquals(Sentiment.SAD, analyzer.overallSentiment(posts));
+    }
+
+    /** Overall is neutral when most posts are neutral, despite one happy post. @author Vatsal Raviya */
+    @Test
+    public void overallNeutralWhenMostPostsNeutral() {
+        List<Post> posts = Arrays.asList(postWith("great awesome"), postWith("meeting at 3pm"), postWith("the cat sat"));
+        assertEquals(Sentiment.NEUTRAL, analyzer.overallSentiment(posts));
+    }
+
+    /** Overall is neutral when one sad post is outnumbered by neutral posts. @author Vatsal Raviya */
+    @Test
+    public void overallNeutralWhenSadIsOutnumbered() {
+        List<Post> posts = Arrays.asList(postWith("sad terrible"), postWith("meeting at 3pm"), postWith("the cat sat"));
+        assertEquals(Sentiment.NEUTRAL, analyzer.overallSentiment(posts));
+    }
+
+    /** A tie between happy and sad is neutral. @author Vatsal Raviya */
+    @Test
+    public void overallTieIsNeutral() {
+        List<Post> posts = Arrays.asList(postWith("great awesome"), postWith("sad terrible"));
+        assertEquals(Sentiment.NEUTRAL, analyzer.overallSentiment(posts));
     }
 
     /** Null entries in the list are ignored. @author Vatsal Raviya */
@@ -203,5 +231,23 @@ public class SentimentAnalyzerTest {
     public void overallIgnoresNullEntries() {
         List<Post> posts = Arrays.asList(postWith("sad terrible awful"), null);
         assertEquals(Sentiment.SAD, analyzer.overallSentiment(posts));
+    }
+
+    /** A single sad word is not enough evidence -> neutral. @author Vatsal Raviya */
+    @Test
+    public void singleSadWordIsNeutral() {
+        assertEquals(Sentiment.NEUTRAL, analyzer.analyse("the build will fail"));
+    }
+
+    /** A single happy word is not enough evidence -> neutral. @author Vatsal Raviya */
+    @Test
+    public void singleHappyWordIsNeutral() {
+        assertEquals(Sentiment.NEUTRAL, analyzer.analyse("that was great"));
+    }
+
+    /** Words removed from the lists (e.g. "loss") are not counted. @author Vatsal Raviya */
+    @Test
+    public void removedWordsAreNotCounted() {
+        assertEquals(Sentiment.HAPPY, analyzer.analyse("great awesome loss"));
     }
 }

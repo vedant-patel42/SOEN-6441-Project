@@ -1,9 +1,15 @@
 package services;
 
-import models.Post;
-
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.inject.Singleton;
+import models.PageCursor;
+import models.Post;
 
 /**
  * In-memory store of everything MAWA has retrieved, keyed by hashtag.
@@ -46,42 +52,67 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * @author Vedant Patel
  */
+@Singleton
 public class SearchCache {
 
-    private static final String FIRST_PAGE = "first";
+    /** Pages already retrieved, keyed by {@link #pageKey(String, PageCursor)}. */
     private final Map<String, List<Post>> pages = new ConcurrentHashMap<>();
+
+    /**
+     * All posts seen per hashtag, insertion-ordered and de-duplicated by status
+     * id. Access is guarded by {@code this}; see the class documentation.
+     */
     private final Map<String, LinkedHashMap<String, Post>> postsByHashtag =
             new ConcurrentHashMap<>();
 
     /**
+     * Builds the page-level cache key.
+     *
+     * <p>The key is the hashtag plus the two Mastodon paging ids, and
+     * deliberately <strong>excludes the cursor's page number</strong>.
+     * {@link PageCursor} carries a page number for labelling the page in the
+     * interface, but never sends it to Mastodon, so two cursors differing only
+     * in that number describe the identical API request. Including it in the
+     * key would cache the same response twice and issue a second HTTP call for
+     * a page already held, which is what section 5.3 forbids.</p>
+     *
+     * <p>{@link PageCursor#getMaxId()} and {@link PageCursor#getMinId()} return
+     * the empty string when absent, and the cursor guarantees at most one of
+     * them is set, so the key is unambiguous without further encoding.</p>
+     *
      * @param hashtag hashtag being searched
-     * @param maxId   pagination cursor, possibly absent
-     * @return a key distinguishing the newest page from each older page
+     * @param cursor  which page was requested
+     * @return a key identifying one Mastodon request
      */
-    private String pageKey(String hashtag, Optional<String> maxId) {
-        return hashtag + "@" + maxId.filter(id -> !id.isBlank()).orElse(FIRST_PAGE);
+    private String pageKey(String hashtag, PageCursor cursor) {
+        return hashtag + "@max=" + cursor.getMaxId() + "&min=" + cursor.getMinId();
     }
 
     /**
+     * Looks up a page that has already been retrieved.
+     *
      * @param hashtag hashtag being searched
-     * @param maxId   pagination cursor, possibly absent
+     * @param cursor  which page was requested
      * @return the cached page, or {@link Optional#empty()} on a cache miss
      */
-    public Optional<List<Post>> getPage(String hashtag, Optional<String> maxId) {
-        return Optional.ofNullable(pages.get(pageKey(hashtag, maxId)));
+    public Optional<List<Post>> getPage(String hashtag, PageCursor cursor) {
+        return Optional.ofNullable(pages.get(pageKey(hashtag, cursor)));
     }
 
     /**
+     * Stores a freshly retrieved page and merges its posts into the per-hashtag
+     * accumulation used by the individual-part pages.
+     *
      * @param hashtag hashtag the page was retrieved for
-     * @param maxId   pagination cursor the page was retrieved with
+     * @param cursor  the cursor the page was retrieved with
      * @param posts   the retrieved page; {@code null} is treated as empty
      */
-    public void putPage(String hashtag, Optional<String> maxId, List<Post> posts) {
+    public void putPage(String hashtag, PageCursor cursor, List<Post> posts) {
         List<Post> page = (posts == null)
                 ? Collections.emptyList()
                 : List.copyOf(posts);
 
-        pages.put(pageKey(hashtag, maxId), page);
+        pages.put(pageKey(hashtag, cursor), page);
 
         LinkedHashMap<String, Post> accumulated =
                 postsByHashtag.computeIfAbsent(hashtag, key -> new LinkedHashMap<>());
@@ -94,6 +125,8 @@ public class SearchCache {
     }
 
     /**
+     * Returns every post retrieved so far for a hashtag.
+     *
      * @param hashtag hashtag to report on
      * @return an unmodifiable snapshot in arrival order; empty when the hashtag
      *         has never been searched
@@ -109,6 +142,11 @@ public class SearchCache {
     }
 
     /**
+     * Finds a single cached post by its status id, within one hashtag.
+     *
+     * <p>This is what will let the readability details page render a post on a
+     * new page without a second API request, as section 5.3 requires.</p>
+     *
      * @param hashtag hashtag the post was retrieved under
      * @param id      Mastodon status id
      * @return the post, or {@link Optional#empty()} if it is not cached
@@ -127,6 +165,11 @@ public class SearchCache {
     }
 
     /**
+     * Searches every cached hashtag for a post id.
+     *
+     * <p>Used when a details page is reached by a bookmarked or shared URL that
+     * carries no hashtag parameter.</p>
+     *
      * @param id Mastodon status id
      * @return the post, or {@link Optional#empty()} if it is not cached
      */
@@ -146,12 +189,18 @@ public class SearchCache {
     }
 
     /**
+     * Reports how many pages are currently cached.
+     *
+     * <p>Exists so that tests can assert the cache actually stored something,
+     * rather than inferring it from the absence of a second HTTP call.</p>
+     *
      * @return the number of cached pages across all hashtags
      */
     public int cachedPageCount() {
         return pages.size();
     }
 
+    /** Discards everything cached, so that one test cannot affect another. */
     public void clear() {
         pages.clear();
         postsByHashtag.clear();

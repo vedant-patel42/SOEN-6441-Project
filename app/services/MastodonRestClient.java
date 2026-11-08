@@ -3,6 +3,7 @@ package services;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 
+import models.PageCursor;
 import models.Post;
 import play.libs.ws.WSClient;
 import play.libs.ws.WSRequest;
@@ -34,25 +35,17 @@ public class MastodonRestClient implements MastodonClient{
         this.ws = ws;
         this.config = config;
     }
-
-    /** {@inheritDoc} */
-    @Override
-    public CompletionStage<List<Post>> fetchHashtagTimeline(String hashtag) {
-        return fetchHashtagTimeline(hashtag, Optional.empty());
-    }
-
     /**
      * {@inheritDoc}
      *
      * <p>The hashtag is URL-encoded, because a tag may contain non-ASCII
-     * letters and would otherwise produce an invalid request URL. The
-     * {@code limit} parameter is always sent, capped at 40 by
-     * {@link MastodonConfig}, so the application never asks for an unbounded
-     * number of posts (section 4.1).</p>
+     * letters and would otherwise produce an invalid request URL. At most one
+     * of {@code max_id} and {@code min_id} is ever sent, which
+     * {@link PageCursor} guarantees: Mastodon cannot page in both directions at
+     * once.</p>
      */
     @Override
-    public CompletionStage<List<Post>> fetchHashtagTimeline(String hashtag,
-                                                            Optional<String> maxId) {
+    public CompletionStage<List<Post>> fetchHashtagTimeline(String hashtag, PageCursor cursor) {
         String url = config.getInstance()
                 + TAG_TIMELINE_PATH
                 + URLEncoder.encode(hashtag, StandardCharsets.UTF_8);
@@ -61,10 +54,13 @@ public class MastodonRestClient implements MastodonClient{
                 .addHeader("Authorization", "Bearer " + config.getAccessToken())
                 .addHeader("Accept", "application/json")
                 .addQueryParameter("limit", String.valueOf(config.getPageSize()))
-                .setRequestTimeout(Duration.ofMillis(config.getTimeoutMs()));
+                .setRequestTimeout(Duration.ofMillis(config.getTimeOutMs()));
 
-        if (maxId.isPresent() && !maxId.get().isBlank()) {
-            request = request.addQueryParameter("max_id", maxId.get());
+        if (cursor.hasMaxId()) {
+            request = request.addQueryParameter("max_id", cursor.getMaxId());
+        }
+        if (cursor.hasMinId()) {
+            request = request.addQueryParameter("min_id", cursor.getMinId());
         }
 
         return request.get()
