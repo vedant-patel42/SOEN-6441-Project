@@ -179,7 +179,7 @@ public class MawaControllerPaginationTest {
     public void blankHashtagDoesNotFetch() {
         Result result = run(controller.search("  ", "9", "", 2));
 
-        assertEquals(200, result.status());
+        assertEquals(400, result.status());
         assertTrue(contentAsString(result).contains("Please enter a hashtag."));
         verify(client, never()).fetchHashtagTimeline(anyString(), any(PageCursor.class));
     }

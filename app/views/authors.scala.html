@@ -9,10 +9,9 @@
 *
 * @param hashtag      the searched hashtag, without '#'
 * @param stats        ranked authors, possibly empty
-* @param errorMessage friendly error text, or empty when there is no error
 * @author Jeyasurya Chandrasekaran
 *@
-@(hashtag: String, stats: java.util.List[models.AuthorStat], errorMessage: String)
+@(hashtag: String, stats: java.util.List[models.AuthorStat])
 
 @main("MAWA - Top authors for #" + hashtag) {
 
@@ -20,12 +19,9 @@
 
 <h1 class="results-title">
     Top authors for #@hashtag
-    @if(errorMessage.isEmpty) { <span class="count">@stats.size @if(stats.size == 1) {author} else {authors}</span> }
+    <span class="count">@stats.size @if(stats.size == 1) {author} else {authors}</span>
 </h1>
 
-@if(errorMessage.nonEmpty) {
-<p class="message" role="alert">@errorMessage</p>
-} else {
 @if(stats.isEmpty) {
 <p class="empty">No posts were found for #@hashtag.</p>
 } else {
@@ -48,6 +44,5 @@
         </tbody>
     </table>
 </section>
-}
 }
 }

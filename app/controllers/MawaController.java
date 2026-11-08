@@ -9,6 +9,8 @@ import play.mvc.Controller;
 import play.mvc.Result;
 import services.MastodonClient;
 import services.MastodonConfig;
+import services.MastodonAuthException;
+import services.MalformedPostException;
 import services.analysis.AuthorAnalyzer;
 import services.analysis.ReadabilityAnalyzer;
 import services.analysis.ReadabilityScore;
@@ -20,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -97,12 +100,12 @@ public class MawaController extends Controller {
     public CompletionStage<Result> search(String hashtag, String maxId, String minId, int page) {
         if (hashtag == null || hashtag.isBlank()) {
             return CompletableFuture.completedFuture(
-                    ok(views.html.index.render("", "Please enter a hashtag.")));
+                    badRequest(views.html.index.render("", "Please enter a hashtag.")));
         }
 
         if (!config.isConfigured()) {
             return CompletableFuture.completedFuture(
-                    ok(views.html.index.render(hashtag,
+                    internalServerError(views.html.index.render(hashtag,
                             "No Mastodon access token is configured. "
                                     + "Set MASTODON_INSTANCE and MASTODON_ACCESS_TOKEN, "
                                     + "then restart sbt.")));
@@ -112,25 +115,73 @@ public class MawaController extends Controller {
         PageCursor cursor = PageCursor.of(maxId, minId, page);
 
         return client.fetchHashtagTimeline(tag, cursor)
-                .thenApply((List<Post> posts) -> ok(views.html.search.render(
-                        viewModel(tag, posts),
-                        statisticsAnalyzer.analyze(posts),
-                        posts.stream().map(sentimentAnalyzer::classify).collect(Collectors.toList()),
-                        sentimentAnalyzer.overallSentiment(posts),
-                        Pagination.of(cursor, posts, config.getPageSize()))));
+                .handle((List<Post> posts, Throwable error) -> {
+                    if (error != null) {
+                        return renderError(tag, error);
+                    }
+                    return ok(views.html.search.render(
+                            viewModel(tag, posts),
+                            statisticsAnalyzer.analyze(posts),
+                            posts.stream().map(sentimentAnalyzer::classify).collect(Collectors.toList()),
+                            sentimentAnalyzer.overallSentiment(posts),
+                            Pagination.of(cursor, posts, config.getPageSize())));
+                });
+    }
+
+    /**
+     * Renders a friendly error page with an appropriate HTTP status when the
+     * Mastodon call fails (section 5.2), instead of a stack trace. The hashtag
+     * is kept in the box so the user can retry.
+     *
+     * @param hashtag the hashtag to pre-fill
+     * @param error   the failure reported by the asynchronous call
+     * @return the form page carrying a message and a 4xx/5xx status
+     * @author Vatsal Raviya
+     */
+    private Result renderError(String hashtag, Throwable error) {
+        Throwable cause = unwrap(error);
+        if (cause instanceof MastodonAuthException) {
+            return internalServerError(views.html.index.render(hashtag,
+                    "Authentication with Mastodon failed. Check the access token and try again."));
+        }
+        if (cause instanceof MalformedPostException) {
+            return status(502, views.html.index.render(hashtag,
+                    "Received an unexpected response from Mastodon. Please try again later."));
+        }
+        return status(502, views.html.index.render(hashtag,
+                "Unable to retrieve posts from Mastodon. Please try again later."));
+    }
+
+    /**
+     * Unwraps the {@link CompletionException} that an asynchronous stage wraps a
+     * thrown exception in, so the real failure type can be matched.
+     *
+     * @param error the throwable reported by the stage
+     * @return the wrapped cause when {@code error} is a CompletionException,
+     *         otherwise {@code error} itself
+     * @author Vatsal Raviya
+     */
+    private Throwable unwrap(Throwable error) {
+        if (error instanceof CompletionException) {
+            return error.getCause();
+        }
+        return error;
     }
 
     /**
      * Shows the authors who contributed the most posts for a hashtag
      * (individual task 4.3 d, Author Analysis). The ranking itself is computed by
      * {@link AuthorAnalyzer}; this action only validates input, picks the view and
-     * sets the HTTP status. It is non-blocking: the result is a chained CompletionStage.
+     * sets the HTTP status. Mastodon failures go through the shared
+     * {@link #renderError(String, Throwable)}, so both pages report errors the same way.
+     * It is non-blocking: the result is a chained CompletionStage.
      *
      * <p>GenAI disclosure: drafted with Claude (Anthropic), reviewed by the author.</p>
      *
      * @param hashtag hashtag without the '#'
      * @return 200 with the ranking (or an empty-state message), 400 for a missing or
-     *         invalid hashtag, 503 if no token is configured or Mastodon cannot be reached
+     *         invalid hashtag, 500 if no token is configured or authentication fails,
+     *         502 if Mastodon cannot be reached or answers unexpectedly
      * @author Jeyasurya Chandrasekaran
      */
     public CompletionStage<Result> authors(String hashtag) {
@@ -142,7 +193,7 @@ public class MawaController extends Controller {
         }
 
         if (!config.isConfigured()) {
-            return CompletableFuture.completedFuture(status(SERVICE_UNAVAILABLE,
+            return CompletableFuture.completedFuture(internalServerError(
                     views.html.index.render(tag,
                             "No Mastodon access token is configured. "
                                     + "Set MASTODON_INSTANCE and MASTODON_ACCESS_TOKEN, "
@@ -150,11 +201,12 @@ public class MawaController extends Controller {
         }
 
         return client.fetchHashtagTimeline(tag)
-                .thenApply(posts -> ok(views.html.authors.render(
-                        tag, authorAnalyzer.topAuthors(posts), "")))
-                .exceptionally(error -> status(SERVICE_UNAVAILABLE, views.html.authors.render(
-                        tag, List.of(),
-                        "Unable to retrieve posts from Mastodon. Please try again later.")));
+                .handle((List<Post> posts, Throwable error) -> {
+                    if (error != null) {
+                        return renderError(tag, error);
+                    }
+                    return ok(views.html.authors.render(tag, authorAnalyzer.topAuthors(posts)));
+                });
     }
 
     private SearchViewModel viewModel(String hashtag, List<Post> posts) {

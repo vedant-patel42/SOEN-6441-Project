@@ -6,8 +6,10 @@ import models.Sentiment;
 import javax.inject.Singleton;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -21,12 +23,13 @@ import java.util.stream.Collectors;
  *   happyShare = happy / (happy + sad)
  *   happyShare &gt; 0.70             -&gt; HAPPY
  *   sad / (happy + sad) &gt; 0.70     -&gt; SAD
- *   otherwise, or happy + sad == 0 -&gt; NEUTRAL
+ *   otherwise, or fewer than 2 tokens -&gt; NEUTRAL
  * </pre>
  *
  * <p>The comparison uses integer arithmetic ({@code happy * 100 > total * 70})
  * to avoid floating point, and the threshold is strict, so an exact 70% share
- * is NEUTRAL. A post with no happy or sad tokens is NEUTRAL, which also avoids
+ * is NEUTRAL. A post needs at least two happy or sad tokens to be non-neutral, so one
+ * incidental word cannot decide the sentiment; this also avoids
  * dividing by zero.</p>
  *
  * <p>Words are matched case-insensitively against whole tokens. Emojis and
@@ -54,6 +57,14 @@ public class SentimentAnalyzer implements SentimentClassifier {
     /** Percentage one side must strictly exceed to decide the sentiment. */
     private static final int THRESHOLD_PERCENT = 70;
 
+    /**
+     * Minimum number of happy or sad tokens a post must contain before it is
+     * classified as anything other than neutral. This stops a single
+     * incidental word (for example one "bug" or "fail" in an otherwise
+     * factual post) from deciding the sentiment of the whole post.
+     */
+    private static final int MIN_SENTIMENT_TOKENS = 2;
+
     /** Own list of happy words (lower-case). */
     private static final Set<String> HAPPY_WORDS = Set.of(
             "happy", "joy", "love", "great", "awesome", "excellent", "good",
@@ -66,9 +77,9 @@ public class SentimentAnalyzer implements SentimentClassifier {
     private static final Set<String> SAD_WORDS = Set.of(
             "sad", "unhappy", "hate", "terrible", "awful", "bad", "worst",
             "angry", "cry", "crying", "depressed", "depressing", "pain", "hurt",
-            "disappointed", "fail", "failure", "broken", "sorry", "sick", "tired",
+            "disappointed", "fail", "failure", "broken", "sorry",
             "lonely", "miserable", "upset", "horrible", "annoyed", "frustrated",
-            "worried", "afraid", "scared", "loss");
+            "worried", "afraid", "scared");
 
     /** Own list of happy emojis, by Unicode code point. */
     private static final Set<Integer> HAPPY_EMOJIS = Set.of(
@@ -126,7 +137,7 @@ public class SentimentAnalyzer implements SentimentClassifier {
                 + countEmoticons(text, SAD_EMOTICONS);
 
         long total = happy + sad;
-        if (total == 0) {
+        if (total < MIN_SENTIMENT_TOKENS) {
             return Sentiment.NEUTRAL;
         }
         if (happy * 100 > total * THRESHOLD_PERCENT) {
@@ -140,22 +151,36 @@ public class SentimentAnalyzer implements SentimentClassifier {
 
     /**
      * Computes the overall sentiment of all posts retrieved for a search query
-     * by pooling their text and applying the same 70% rule.
+     * as the sentiment held by the most posts. Each post is classified, the
+     * posts are counted per sentiment with the Java Streams API, and the
+     * largest group wins; a tie, or a neutral majority, yields NEUTRAL. This
+     * keeps the overall indicator consistent with the per-post badges and the
+     * statistics panel, rather than letting a few scattered words across many
+     * neutral posts decide the result.
      *
      * @param posts the posts retrieved; may be {@code null}, empty, or contain
      *              {@code null} entries, which are ignored
-     * @return the overall {@link Sentiment}; NEUTRAL when there are no posts
+     * @return the dominant {@link Sentiment}; NEUTRAL when there are no posts
      * @author Vatsal Raviya
      */
     public Sentiment overallSentiment(List<Post> posts) {
         if (posts == null || posts.isEmpty()) {
             return Sentiment.NEUTRAL;
         }
-        String combined = posts.stream()
+        Map<Sentiment, Long> counts = posts.stream()
                 .filter(Objects::nonNull)
-                .map(Post::getContentText)
-                .collect(Collectors.joining(" "));
-        return analyse(combined);
+                .map(this::classify)
+                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+        long happy = counts.getOrDefault(Sentiment.HAPPY, 0L);
+        long sad = counts.getOrDefault(Sentiment.SAD, 0L);
+        long neutral = counts.getOrDefault(Sentiment.NEUTRAL, 0L);
+        if (happy > sad && happy > neutral) {
+            return Sentiment.HAPPY;
+        }
+        if (sad > happy && sad > neutral) {
+            return Sentiment.SAD;
+        }
+        return Sentiment.NEUTRAL;
     }
 
     /**

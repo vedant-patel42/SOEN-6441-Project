@@ -7,8 +7,10 @@ import play.inject.guice.GuiceApplicationBuilder;
 import play.mvc.Http;
 import play.mvc.Result;
 import play.test.WithApplication;
+import services.MastodonAuthException;
 import services.MastodonClient;
 import services.MastodonConfig;
+import services.MastodonServiceException;
 
 import java.time.Instant;
 import java.util.List;
@@ -36,7 +38,7 @@ import static play.test.Helpers.route;
  * {@link MastodonClient} and {@link MastodonConfig} with Mockito mocks, so the live
  * Mastodon API is never called. Partitions: valid hashtag with posts, valid hashtag
  * with surrounding spaces, valid hashtag without posts, null / blank / invalid hashtag,
- * missing access token, and a failed Mastodon request.</p>
+ * missing access token, rejected access token, and an unreachable Mastodon.</p>
  *
  * <p>GenAI disclosure: drafted with Claude (Anthropic), reviewed by the author.</p>
  *
@@ -183,34 +185,50 @@ public class MawaControllerAuthorsTest extends WithApplication {
     }
 
     /**
-     * Missing access token: 503 with the configuration message, Mastodon never queried.
+     * Missing access token: 500 with the configuration message, Mastodon never queried.
      *
      * @author Jeyasurya Chandrasekaran
      */
     @Test
-    public void authors_notConfigured_returns503() {
+    public void authors_notConfigured_returns500() {
         when(config.isConfigured()).thenReturn(false);
 
         Result result = controller().authors("java").toCompletableFuture().join();
 
-        assertEquals(503, result.status());
+        assertEquals(500, result.status());
         assertTrue(contentAsString(result).contains("No Mastodon access token is configured"));
         verify(client, never()).fetchHashtagTimeline(anyString());
     }
 
     /**
-     * Failed Mastodon request: 503 with a friendly message and no stack trace.
+     * Rejected access token: 500 with the shared authentication message.
      *
      * @author Jeyasurya Chandrasekaran
      */
     @Test
-    public void authors_mastodonFails_returns503() {
+    public void authors_authFails_returns500() {
         when(client.fetchHashtagTimeline("java")).thenReturn(
-                CompletableFuture.failedFuture(new RuntimeException("connection refused")));
+                CompletableFuture.failedFuture(new MastodonAuthException("401")));
 
         Result result = controller().authors("java").toCompletableFuture().join();
 
-        assertEquals(503, result.status());
+        assertEquals(500, result.status());
+        assertTrue(contentAsString(result).contains("Authentication with Mastodon failed"));
+    }
+
+    /**
+     * Unreachable Mastodon: 502 with a friendly message and no stack trace.
+     *
+     * @author Jeyasurya Chandrasekaran
+     */
+    @Test
+    public void authors_mastodonUnreachable_returns502() {
+        when(client.fetchHashtagTimeline("java")).thenReturn(CompletableFuture.failedFuture(
+                new MastodonServiceException("connection refused")));
+
+        Result result = controller().authors("java").toCompletableFuture().join();
+
+        assertEquals(502, result.status());
         String html = contentAsString(result);
         assertTrue(html.contains("Unable to retrieve posts from Mastodon"));
         assertFalse(html.contains("connection refused"));
