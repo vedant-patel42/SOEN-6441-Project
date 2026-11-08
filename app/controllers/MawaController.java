@@ -1,7 +1,10 @@
 package controllers;
 
+import models.PageCursor;
+import models.Pagination;
 import models.Post;
 import models.SearchViewModel;
+import models.Sentiment;
 import play.mvc.Controller;
 import play.mvc.Result;
 import services.MastodonClient;
@@ -10,6 +13,7 @@ import services.analysis.AuthorAnalyzer;
 import services.analysis.ReadabilityAnalyzer;
 import services.analysis.ReadabilityScore;
 import services.analysis.StatisticsAnalyzer;
+import services.analysis.SentimentAnalyzer;
 
 import javax.inject.Inject;
 import java.util.LinkedHashMap;
@@ -18,6 +22,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The single controller for MAWA, as required by section 5.3 of the project.
@@ -39,6 +44,7 @@ public class MawaController extends Controller {
     private final MastodonClient client;
     private final ReadabilityAnalyzer readabilityAnalyzer;
     private final StatisticsAnalyzer statisticsAnalyzer;
+    private final SentimentAnalyzer sentimentAnalyzer;
 
     /** Ranks authors by number of posts (individual task 4.3 d, Jeyasurya Chandrasekaran). */
     private final AuthorAnalyzer authorAnalyzer;
@@ -48,11 +54,13 @@ public class MawaController extends Controller {
 
     @Inject
     public MawaController(MastodonConfig config, MastodonClient client, ReadabilityAnalyzer readabilityAnalyzer,
-                          StatisticsAnalyzer statisticsAnalyzer, AuthorAnalyzer authorAnalyzer){
+                          StatisticsAnalyzer statisticsAnalyzer, SentimentAnalyzer sentimentAnalyzer,
+                          AuthorAnalyzer authorAnalyzer){
         this.client = client;
         this.config = config;
         this.readabilityAnalyzer = readabilityAnalyzer;
         this.statisticsAnalyzer = statisticsAnalyzer;
+        this.sentimentAnalyzer = sentimentAnalyzer;
         this.authorAnalyzer = authorAnalyzer;
     }
 
@@ -61,7 +69,32 @@ public class MawaController extends Controller {
                 ok(views.html.index.render("","")));
     }
 
+    /**
+     * Shows the first page of results for a hashtag.
+     *
+     * @param hashtag hashtag typed by the user, without '#'
+     * @return the search page, or the form with a message
+     * @author Om Patel
+     */
     public CompletionStage<Result> search(String hashtag) {
+        return search(hashtag, "", "", 1);
+    }
+
+    /**
+     * Shows one page of results for a hashtag (section 5.1: pagination).
+     *
+     * <p>{@code maxId}, {@code minId} and {@code page} come from the
+     * "Previous / Next" links; invalid values fall back to the first page
+     * (see {@link PageCursor#of}).</p>
+     *
+     * @param hashtag hashtag typed by the user, without '#'
+     * @param maxId   Mastodon {@code max_id} for older posts, may be empty
+     * @param minId   Mastodon {@code min_id} for newer posts, may be empty
+     * @param page    page number shown to the user
+     * @return the search page, or the form with a message
+     * @author Om Patel
+     */
+    public CompletionStage<Result> search(String hashtag, String maxId, String minId, int page) {
         if (hashtag == null || hashtag.isBlank()) {
             return CompletableFuture.completedFuture(
                     ok(views.html.index.render("", "Please enter a hashtag.")));
@@ -76,9 +109,15 @@ public class MawaController extends Controller {
         }
 
         String tag = hashtag.trim();
+        PageCursor cursor = PageCursor.of(maxId, minId, page);
 
-        return client.fetchHashtagTimeline(tag)
-                .thenApply((List<Post> posts) -> ok(views.html.search.render(viewModel(tag, posts), statisticsAnalyzer.analyze(posts))));
+        return client.fetchHashtagTimeline(tag, cursor)
+                .thenApply((List<Post> posts) -> ok(views.html.search.render(
+                        viewModel(tag, posts),
+                        statisticsAnalyzer.analyze(posts),
+                        posts.stream().map(sentimentAnalyzer::classify).collect(Collectors.toList()),
+                        sentimentAnalyzer.overallSentiment(posts),
+                        Pagination.of(cursor, posts, config.getPageSize()))));
     }
 
     /**

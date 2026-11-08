@@ -1,0 +1,28 @@
+@*
+* Previous / Page N / Next links under the search results (section 5.1).
+*
+* The links carry Mastodon's own paging ids (maxId for older posts, minId for
+* newer ones), worked out by models.Pagination. An inactive link is shown
+* greyed out so the bar keeps its shape on the first and last page.
+*
+* @param hashtag the hashtag being searched, without '#'
+* @param pager   which links to show and where they lead
+* @author Om Patel
+*@
+@(hashtag: String, pager: models.Pagination)
+
+<nav class="pager" aria-label="Result pages">
+    @if(pager.hasPrevious) {
+    <a class="pager-link" rel="prev" href="@routes.MawaController.search(hashtag, "", pager.getPreviousMinId, pager.getPreviousPage)">&larr; Previous</a>
+    } else {
+    <span class="pager-link disabled" aria-disabled="true">&larr; Previous</span>
+    }
+
+    <span class="pager-page">Page @pager.getPage</span>
+
+    @if(pager.hasNext) {
+    <a class="pager-link" rel="next" href="@routes.MawaController.search(hashtag, pager.getNextMaxId, "", pager.getNextPage)">Next &rarr;</a>
+    } else {
+    <span class="pager-link disabled" aria-disabled="true">Next &rarr;</span>
+    }
+</nav>
