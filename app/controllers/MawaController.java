@@ -11,6 +11,7 @@ import services.MastodonClient;
 import services.MastodonConfig;
 import services.MastodonAuthException;
 import services.MalformedPostException;
+import services.analysis.AuthorAnalyzer;
 import services.analysis.ReadabilityAnalyzer;
 import services.analysis.ReadabilityScore;
 import services.analysis.StatisticsAnalyzer;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -47,14 +49,22 @@ public class MawaController extends Controller {
     private final StatisticsAnalyzer statisticsAnalyzer;
     private final SentimentAnalyzer sentimentAnalyzer;
 
+    /** Ranks authors by number of posts (individual task 4.3 d, Jeyasurya Chandrasekaran). */
+    private final AuthorAnalyzer authorAnalyzer;
+
+    /** A valid Mastodon hashtag: letters, digits and underscores, without '#'. */
+    private static final Pattern VALID_HASHTAG = Pattern.compile("[\\p{L}\\p{N}_]+");
+
     @Inject
     public MawaController(MastodonConfig config, MastodonClient client, ReadabilityAnalyzer readabilityAnalyzer,
-                          StatisticsAnalyzer statisticsAnalyzer, SentimentAnalyzer sentimentAnalyzer){
+                          StatisticsAnalyzer statisticsAnalyzer, SentimentAnalyzer sentimentAnalyzer,
+                          AuthorAnalyzer authorAnalyzer){
         this.client = client;
         this.config = config;
         this.readabilityAnalyzer = readabilityAnalyzer;
         this.statisticsAnalyzer = statisticsAnalyzer;
         this.sentimentAnalyzer = sentimentAnalyzer;
+        this.authorAnalyzer = authorAnalyzer;
     }
 
     public CompletionStage<Result> index() {
@@ -156,6 +166,47 @@ public class MawaController extends Controller {
             return error.getCause();
         }
         return error;
+    }
+
+    /**
+     * Shows the authors who contributed the most posts for a hashtag
+     * (individual task 4.3 d, Author Analysis). The ranking itself is computed by
+     * {@link AuthorAnalyzer}; this action only validates input, picks the view and
+     * sets the HTTP status. Mastodon failures go through the shared
+     * {@link #renderError(String, Throwable)}, so both pages report errors the same way.
+     * It is non-blocking: the result is a chained CompletionStage.
+     *
+     * <p>GenAI disclosure: drafted with Claude (Anthropic), reviewed by the author.</p>
+     *
+     * @param hashtag hashtag without the '#'
+     * @return 200 with the ranking (or an empty-state message), 400 for a missing or
+     *         invalid hashtag, 500 if no token is configured or authentication fails,
+     *         502 if Mastodon cannot be reached or answers unexpectedly
+     * @author Jeyasurya Chandrasekaran
+     */
+    public CompletionStage<Result> authors(String hashtag) {
+        String tag = (hashtag == null) ? "" : hashtag.trim();
+
+        if (!VALID_HASHTAG.matcher(tag).matches()) {
+            return CompletableFuture.completedFuture(badRequest(views.html.index.render(tag,
+                    "Please enter a valid hashtag: letters, digits or underscores, without #.")));
+        }
+
+        if (!config.isConfigured()) {
+            return CompletableFuture.completedFuture(internalServerError(
+                    views.html.index.render(tag,
+                            "No Mastodon access token is configured. "
+                                    + "Set MASTODON_INSTANCE and MASTODON_ACCESS_TOKEN, "
+                                    + "then restart sbt.")));
+        }
+
+        return client.fetchHashtagTimeline(tag)
+                .handle((List<Post> posts, Throwable error) -> {
+                    if (error != null) {
+                        return renderError(tag, error);
+                    }
+                    return ok(views.html.authors.render(tag, authorAnalyzer.topAuthors(posts)));
+                });
     }
 
     private SearchViewModel viewModel(String hashtag, List<Post> posts) {

@@ -8,6 +8,7 @@ import play.mvc.Result;
 import services.MastodonClient;
 import services.MastodonConfig;
 import services.analysis.ReadabilityAnalyzer;
+import services.analysis.AuthorAnalyzer;
 import services.analysis.SentimentAnalyzer;
 import services.analysis.StatisticsAnalyzer;
 
@@ -75,7 +76,7 @@ public class MawaControllerPaginationTest {
         when(config.getPageSize()).thenReturn(2);
         SentimentAnalyzer sentiment = new SentimentAnalyzer();
         controller = new MawaController(config, client, new ReadabilityAnalyzer(),
-                new StatisticsAnalyzer(sentiment), sentiment);
+                new StatisticsAnalyzer(sentiment), sentiment, new AuthorAnalyzer());
     }
 
     /**

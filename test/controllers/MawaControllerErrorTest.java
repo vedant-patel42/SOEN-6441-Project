@@ -9,6 +9,7 @@ import services.MastodonAuthException;
 import services.MastodonClient;
 import services.MastodonConfig;
 import services.MastodonServiceException;
+import services.analysis.AuthorAnalyzer;
 import services.analysis.ReadabilityAnalyzer;
 import services.analysis.SentimentAnalyzer;
 import services.analysis.StatisticsAnalyzer;
@@ -57,7 +58,7 @@ public class MawaControllerErrorTest {
         when(config.getPageSize()).thenReturn(2);
         SentimentAnalyzer sentiment = new SentimentAnalyzer();
         controller = new MawaController(config, client, new ReadabilityAnalyzer(),
-                new StatisticsAnalyzer(sentiment), sentiment);
+                new StatisticsAnalyzer(sentiment), sentiment, new AuthorAnalyzer());
     }
 
     /**
