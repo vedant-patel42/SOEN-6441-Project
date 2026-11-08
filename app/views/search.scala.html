@@ -28,6 +28,10 @@
     </form>
 </section>
 
+<a href="@routes.MawaController.wordStats(vm.getHashtag())">
+    View Word Statistics
+</a>
+
 @if(!vm.isEmpty) { @statistics(stats) }
 
 <h1 class="results-title">
@@ -36,6 +40,11 @@
     @* ----- Individual part: sentiment (Vatsal Raviya), section 4.3 ----- *@
     <span class="sentiment-overall" title="Overall sentiment for this search">@overallSentiment.name().toLowerCase() @overallSentiment.getEmoticon()</span>
 </h1>
+
+@* Individual part: author analysis (Jeyasurya Chandrasekaran), task 4.3 d *@
+<p class="results-links">
+    <a href="@routes.MawaController.authors(vm.getHashtag)">Top authors</a>
+</p>
 
 @* ----- Individual part: post readability (Vedant Patel), section 4.3 ----- *@
 <section class="panel readability">

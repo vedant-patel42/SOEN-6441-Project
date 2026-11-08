@@ -3,6 +3,8 @@
 
 GET     /                   controllers.MawaController.index()
 GET     /search             controllers.MawaController.search(hashtag: String ?= "", maxId: String ?= "", minId: String ?= "", page: Int ?= 1)
+GET     /authors/:hashtag   controllers.MawaController.authors(hashtag: String)
+GET     /word-stats/:hashtag     controllers.MawaController.wordStats(hashtag: String)
 
 GET     /assets/*file       controllers.Assets.versioned(path="/public", file: Asset)
 

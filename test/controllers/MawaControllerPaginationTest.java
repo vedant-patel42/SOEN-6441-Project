@@ -2,6 +2,7 @@ package controllers;
 
 import models.PageCursor;
 import models.Post;
+import models.WordStats;
 import org.junit.Before;
 import org.junit.Test;
 import play.mvc.Result;
@@ -10,6 +11,7 @@ import services.MastodonConfig;
 import services.MastodonServiceImpl;
 import services.SearchCache;
 import services.analysis.ReadabilityAnalyzer;
+import services.analysis.AuthorAnalyzer;
 import services.analysis.SentimentAnalyzer;
 import services.analysis.StatisticsAnalyzer;
 
@@ -76,8 +78,14 @@ public class MawaControllerPaginationTest {
         when(config.isConfigured()).thenReturn(true);
         when(config.getPageSize()).thenReturn(2);
         SentimentAnalyzer sentiment = new SentimentAnalyzer();
-        controller = new MawaController(config, new MastodonServiceImpl(client, new SearchCache()), new ReadabilityAnalyzer(),
-                new StatisticsAnalyzer(sentiment), sentiment);
+        controller = new MawaController(
+                config,
+                new MastodonServiceImpl(client, new SearchCache()),
+                new ReadabilityAnalyzer(),
+                new StatisticsAnalyzer(sentiment),
+                sentiment,
+                new AuthorAnalyzer(),
+                new WordStats());
     }
 
     /**
@@ -180,7 +188,7 @@ public class MawaControllerPaginationTest {
     public void blankHashtagDoesNotFetch() {
         Result result = run(controller.search("  ", "9", "", 2));
 
-        assertEquals(200, result.status());
+        assertEquals(400, result.status());
         assertTrue(contentAsString(result).contains("Please enter a hashtag."));
         verify(client, never()).fetchHashtagTimeline(anyString(), any(PageCursor.class));
     }

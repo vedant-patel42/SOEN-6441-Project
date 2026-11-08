@@ -1,0 +1,30 @@
+@(hashtag: String, wordStats: Map[String, Long])
+
+@main("Word Statistics") {
+<h1>Word Statistics</h1>
+
+<h2>Hashtag: #@hashtag</h2>
+
+@if(wordStats.isEmpty) {
+<p>No words found.</p>
+} else {
+<table>
+    <thead>
+    <tr>
+        <th>Word</th>
+        <th>Frequency</th>
+    </tr>
+    </thead>
+    <tbody>
+    @for((word, count) <- wordStats) {
+    <tr>
+        <td>@word</td>
+        <td>@count</td>
+    </tr>
+    }
+    </tbody>
+</table>
+}
+
+<a href="@routes.MawaController.index()">Back to Search</a>
+}

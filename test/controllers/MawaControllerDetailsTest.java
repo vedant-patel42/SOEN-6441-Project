@@ -1,36 +1,61 @@
 package controllers;
 
-import models.PageCursor;
-import models.Post;
-import org.junit.Before;
-import org.junit.Test;
-import services.MastodonClient;
-import services.MastodonConfig;
-import services.MastodonServiceImpl;
-import services.SearchCache;
-import services.analysis.ReadabilityAnalyzer;
-import services.analysis.SentimentAnalyzer;
-import services.analysis.StatisticsAnalyzer;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static play.test.Helpers.contentAsString;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-
+import models.PageCursor;
+import models.Post;
+import models.WordStats;
+import org.junit.Before;
+import org.junit.Test;
 import play.mvc.Result;
-import static play.test.Helpers.contentAsString;
-
-import static org.junit.Assert.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
+import services.MastodonClient;
+import services.MastodonConfig;
+import services.MastodonServiceImpl;
+import services.SearchCache;
+import services.analysis.AuthorAnalyzer;
+import services.analysis.ReadabilityAnalyzer;
+import services.analysis.SentimentAnalyzer;
+import services.analysis.StatisticsAnalyzer;
 
 /**
  * Unit tests for {@link MawaController#postDetails}, the item-details page
  * required by section 4.3 (individual part: post readability).
+ *
+ * <p>{@link MastodonClient} and {@link MastodonConfig} are Mockito mocks, so no
+ * test calls the live API, which section 5.6 forbids. The analysers and the
+ * cache are the real ones, so these tests also prove the section 5.3 property
+ * that matters most here: <strong>opening the details page issues no further
+ * HTTP request</strong>, asserted with {@code verify(client, never())}.</p>
+ *
+ * <p>Partitions: the post is cached under the hashtag given; the post is cached
+ * but no hashtag is given, as on a bookmarked link; the post is cached under a
+ * different hashtag; the post is not cached at all; the post has no prose to
+ * score; and the hashtag parameter is null.</p>
+ *
+ * <p>Blocking with {@code join()} is permitted inside a test by section 5.6,
+ * and nowhere else.</p>
+ *
+ * <p>Generated with assistance from Claude (Anthropic), prompt: "JUnit and
+ * Mockito tests for a Play controller action rendering one cached post with its
+ * readability, proving no API call is made". Reviewed by the author.</p>
+ *
  * @author Vedant Patel
  */
 public class MawaControllerDetailsTest {
+
     /** Mocked Mastodon client; never asked for anything by the details action. */
     private MastodonClient client;
 
@@ -71,11 +96,14 @@ public class MawaControllerDetailsTest {
         when(config.isConfigured()).thenReturn(true);
         when(config.getPageSize()).thenReturn(2);
         SentimentAnalyzer sentiment = new SentimentAnalyzer();
-        controller = new MawaController(config,
+        controller = new MawaController(
+                config,
                 new MastodonServiceImpl(client, new SearchCache()),
                 new ReadabilityAnalyzer(),
                 new StatisticsAnalyzer(sentiment),
-                sentiment);
+                sentiment,
+                new AuthorAnalyzer(),
+                new WordStats());
     }
 
     /**
