@@ -72,7 +72,30 @@ public class MastodonClient {
         }
 
         return request.get()
-                .thenApply(WSResponse::asJson)
-                .thenApply(PostMapper::toPosts);
+                .handle(this::toPostsOrThrow);
+    }
+
+    /**
+     * Converts a response into posts, or throws a typed exception describing the
+     * failure. A failure to reach Mastodon (timeout, network error) arrives as a
+     * non-null {@code error}; HTTP error statuses are read from the response.
+     *
+     * @param response the HTTP response, or {@code null} when the call failed
+     * @param error    the failure that stopped the call, or {@code null} on success
+     * @return the mapped posts when the response is a 2xx success
+     * @author Vatsal Raviya
+     */
+    private List<Post> toPostsOrThrow(WSResponse response, Throwable error) {
+        if (error != null) {
+            throw new MastodonServiceException("Could not reach Mastodon.", error);
+        }
+        int status = response.getStatus();
+        if (status == 401 || status == 403) {
+            throw new MastodonAuthException("Mastodon rejected the request (HTTP " + status + ").");
+        }
+        if (status < 200 || status >= 300) {
+            throw new MastodonServiceException("Mastodon returned HTTP " + status + ".");
+        }
+        return PostMapper.toPosts(response.asJson());
     }
 }
