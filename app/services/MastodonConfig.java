@@ -11,7 +11,7 @@ import javax.inject.Singleton;
  * <p>Section 3 forbids any access token in the source code, so the instance URL
  * and the token are resolved from the environment variables
  * {@code MASTODON_INSTANCE} and {@code MASTODON_ACCESS_TOKEN} through HOCON's
- * {@code ${?VAR}} override. This class is the only place in the application
+ * optional environment-variable override. This class is the only place in the application
  * that reads them, which keeps the credential out of every other component and
  * makes it trivial to substitute a fake configuration in a unit test.</p>
  *

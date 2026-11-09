@@ -143,6 +143,7 @@ public class MawaController extends Controller {
      * "Previous / Next" links; invalid values fall back to the first page
      * (see {@link PageCursor#of}).</p>
      *
+     * @return the search page, 400 for a missing or invalid hashtag, or the form with a message
      * @param hashtag hashtag typed by the user, without '#'
      * @param maxId   Mastodon {@code max_id} for older posts, may be empty
      * @param minId   Mastodon {@code min_id} for newer posts, may be empty
@@ -166,6 +167,11 @@ public class MawaController extends Controller {
         }
 
         String tag = normalize(hashtag);
+
+        if (!VALID_HASHTAG.matcher(tag).matches()) {
+            return CompletableFuture.completedFuture(badRequest(views.html.index.render(tag,
+                    "Please enter a valid hashtag: letters, digits or underscores, without #.")));
+        }
         PageCursor cursor = PageCursor.of(maxId, minId, page);
 
         return service.search(tag, cursor)

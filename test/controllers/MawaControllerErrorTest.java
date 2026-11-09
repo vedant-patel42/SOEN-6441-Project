@@ -124,4 +124,23 @@ public class MawaControllerErrorTest {
         assertEquals(502, result.status());
         assertTrue(contentAsString(result).contains("unexpected response"));
     }
+
+    /**
+     * Partition: a hashtag containing characters Mastodon's tag timeline does
+     * not accept.
+     *
+     * <p>The search box is the path a user types into, so an invalid tag must
+     * come back as a 400 with an explanation rather than reaching the API and
+     * returning an empty page. {@code authors} and {@code wordStats} already
+     * behave this way; this test pins the same behaviour for {@code search}.</p>
+     *
+     * @author Vedant Patel
+     */
+    @Test
+    public void invalidHashtagIsBadRequest() {
+        Result result = run(controller.search("java!"));
+
+        assertEquals(400, result.status());
+        assertTrue(contentAsString(result).contains("Please enter a valid hashtag"));
+    }
 }

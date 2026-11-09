@@ -49,3 +49,5 @@ lazy val root = (project in file("."))
     // The assignment (5.4) requires Javadoc for private members too.
     Compile / doc / javacOptions ++= Seq("-private", "-author", "-Xdoclint:none")
   )
+
+addCommandAlias("javadoc", "doc")
