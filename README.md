@@ -87,9 +87,23 @@ Search.
 
 ## Architecture
 
-To be completed (Section 9.3 requires an architecture diagram, Section 9.4 a short design
-document).
+<img width="2768" height="1572" alt="MAWA-Architecture-Diagram" src="https://github.com/user-attachments/assets/25af4a2e-db99-4f8c-a55e-f72a1cc46ba5" />
 
 ## Assumptions and limitations
 
-To be completed (Section 9.2).
+## Assumptions and limitations
+
+**Assumptions**
+- Hashtags are entered without `#`, using only letters, digits and underscores.
+- A valid access token (`read:statuses`) is set in `MASTODON_ACCESS_TOKEN`; the instance defaults to `https://mastodon.social`.
+- Only public posts from the hashtag timeline are used.
+- The analysis pages work on the posts already loaded for that hashtag.
+- Top authors groups posts by account, not display name; ties are listed alphabetically.
+
+**Limitations**
+- At most 40 posts per request; more are loaded with Previous / Next.
+- The cache is in memory: it is lost on restart and never expires.
+- No live updates; results change only on a new search (live updates come in Delivery 2).
+- Sentiment uses fixed word, emoji and emoticon lists, and readability assumes English text.
+- Word statistics keeps common words such as "the" and "and".
+- Top authors shows at most 10 authors.
