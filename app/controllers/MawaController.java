@@ -81,10 +81,10 @@ public class MawaController extends Controller {
     /** Sentiment - individual part (Vatsal Raviya). */
     private final SentimentAnalyzer sentimentAnalyzer;
 
-    /** Author ranking - individual part (Ajita Jane Antony Vincent). */
+    /** Author ranking - individual part (Jeyasurya Chandrasekaran). */
     private final AuthorAnalyzer authorAnalyzer;
 
-    /** Word frequencies - individual part (Jeyasurya Chandrasekaran). */
+    /** Word frequencies - individual part (Ajita Jane Antony Vincent). */
     private final WordStats wordStats;
 
     /**
@@ -202,7 +202,7 @@ public class MawaController extends Controller {
      * @return 200 with the ranking, 400 for an invalid hashtag, 500 when no
      *         token is configured or authentication fails, 502 when Mastodon
      *         cannot be reached or answers unexpectedly
-     * @author Ajita Jane Antony Vincent
+     * @author Jeyasurya Chandrasekaran
      */
     public CompletionStage<Result> authors(String hashtag) {
         String tag = normalize(hashtag);
@@ -243,7 +243,7 @@ public class MawaController extends Controller {
      * @param hashtag hashtag searched by the user
      * @return the word statistics page, 400 for an invalid hashtag, or 404 when
      *         the hashtag has not been searched yet
-     * @author Jeyasurya Chandrasekaran
+     * @author Ajita Jane Antony Vincent
      */
     public CompletionStage<Result> wordStats(String hashtag) {
         String tag = normalize(hashtag);
@@ -329,12 +329,22 @@ public class MawaController extends Controller {
      * Unwraps the {@link CompletionException} that an asynchronous stage wraps a
      * thrown exception in, so the real failure type can be matched.
      *
+     * <p>Package-private and static rather than private, so that
+     * {@code MawaControllerUnwrapTest} can exercise both of its branches
+     * directly. The second branch - a throwable that is <em>not</em> a
+     * {@code CompletionException} - cannot be reached through any action:
+     * {@link MastodonService} builds its result with {@code thenApply}, and a
+     * dependent stage always wraps the failure before {@code handle} sees it.
+     * The branch is nonetheless worth keeping, because a future caller that
+     * passes an unwrapped throwable would otherwise get a {@code null} from
+     * {@code getCause()} and a confusing failure far from its origin.</p>
+     *
      * @param error the throwable reported by the stage
      * @return the wrapped cause when {@code error} is a CompletionException,
      *         otherwise {@code error} itself
      * @author Vatsal Raviya
      */
-    private Throwable unwrap(Throwable error) {
+    static Throwable unwrap(Throwable error) {
         if (error instanceof CompletionException) {
             return error.getCause();
         }
