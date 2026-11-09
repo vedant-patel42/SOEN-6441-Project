@@ -91,8 +91,6 @@ Search.
 
 ## Assumptions and limitations
 
-## Assumptions and limitations
-
 **Assumptions**
 - Hashtags are entered without `#`, using only letters, digits and underscores.
 - A valid access token (`read:statuses`) is set in `MASTODON_ACCESS_TOKEN`; the instance defaults to `https://mastodon.social`.
