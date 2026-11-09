@@ -100,8 +100,13 @@ Search.
 
 **Limitations**
 - At most 40 posts per request; more are loaded with Previous / Next.
-- The cache is in memory: it is lost on restart and never expires.
-- No live updates; results change only on a new search (live updates come in Delivery 2).
-- Sentiment uses fixed word, emoji and emoticon lists, and readability assumes English text.
+- The cache is in memory and unbounded: it never expires and is lost on restart.
+- No live updates; results change only on a new search (live updates come in
+  Delivery 2).
+- Sentiment uses fixed word, emoji and emoticon lists.
+- Readability assumes English text. Syllables are counted by a vowel-group
+  heuristic, so scores are approximate; posts in non-Latin scripts have no
+  vowels detected and score as easier than they are.
 - Word statistics keeps common words such as "the" and "and".
-- Top authors shows at most 10 authors.
+- Top authors shows at most 10 authors, ranked over the 40 most recent posts
+  rather than every page viewed. Word statistics covers every page viewed.
