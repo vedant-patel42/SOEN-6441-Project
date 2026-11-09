@@ -13,8 +13,8 @@ through a web interface.
 | Vedant Patel | models.Post readability (Flesch–Kincaid Grade Level, Flesch Reading Ease) |
 | Om Patel | Statistical analysis |
 | Vatsal Raviya | Sentiment analysis |
-| Ajita Jane Antony Vincent | Author analysis |
-| Jeyasurya Chandrasekaran | Word statistics |
+| Ajita Jane Antony Vincent | Word statistics |
+| Jeyasurya Chandrasekaran | Author analysis |
 
 ---
 
