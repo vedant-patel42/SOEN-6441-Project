@@ -87,7 +87,7 @@ Search.
 
 ## Architecture
 
-<img width="2600" height="2000" alt="mawa-architecture" src="https://github.com/user-attachments/assets/5043c0bd-83d3-4904-8372-845b334ed262" />
+![MAWA architecture](docs/mawa-architecture.png)
 
 
 ## Assumptions and limitations
