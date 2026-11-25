@@ -2,6 +2,11 @@ name := """mawa"""
 organization := "ca.concordia.soen6441"
 version := "1.0-SNAPSHOT"
 
+// Delivery 2 runs on Apache Pekko. Play 3.0.5 bundles Pekko 1.0.3, and the
+// testkit MUST be that exact version: a mismatch is a binary
+// incompatibility whose errors look like our own code is at fault.
+val pekkoVersion = "1.0.3"
+
 lazy val root = (project in file("."))
   .enablePlugins(PlayJava)
   .settings(
@@ -17,7 +22,15 @@ lazy val root = (project in file("."))
       // Mockito: required by 5.6 for any class that would otherwise call the
       // live Mastodon API. JUnit itself comes from Play's own test
       // dependencies, which the PlayJava plugin adds automatically.
-      "org.mockito" % "mockito-core" % "5.11.0" % Test
+      "org.mockito" % "mockito-core" % "5.11.0" % Test,
+
+      // Delivery 2: the Pekko Typed actor API. Play already puts this on
+      // the classpath, but naming it makes the dependency explicit.
+      "org.apache.pekko" %% "pekko-actor-typed" % pekkoVersion,
+
+      // The Java Pekko Testkit, required by D2 for actor and ActorSystem
+      // tests. Test scope only.
+      "org.apache.pekko" %% "pekko-actor-testkit-typed" % pekkoVersion % Test
     ),
 
     // sbt-jacoco 3.4.0 bundles a JaCoCo too old to read Java 21 class files

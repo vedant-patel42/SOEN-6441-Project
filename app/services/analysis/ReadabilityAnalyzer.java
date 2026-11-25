@@ -2,6 +2,7 @@ package services.analysis;
 
 import models.Post;
 
+import javax.inject.Singleton;
 import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -25,6 +26,7 @@ import java.util.stream.Collectors;
  * @author Vedant Patel
  */
 
+@Singleton
 public class ReadabilityAnalyzer {
     private static final Pattern SENTENCE_TERMINATORS = Pattern.compile("[.!?]+");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
