@@ -1,0 +1,76 @@
+@*
+* Delivery 2 connection test page.
+*
+* Temporary: this page exists to prove the WebSocket push path on its own,
+* before any real data flows through it. In step 6 its JavaScript moves into
+* search.scala.html, where the appended elements become post rows instead of
+* log lines, and this file is deleted.
+*
+* @author Vedant Patel
+*@
+@()
+
+@main("MAWA - live connection test") {
+
+<section class="panel">
+    <h1>Live connection test</h1>
+
+    <p>
+        Status: <strong id="status">connecting&hellip;</strong>
+    </p>
+
+    <p>
+        The server pushes a line every @actors.UserActor.TICK_INTERVAL.toSeconds() seconds.
+        Nothing below is requested by the browser &mdash; no polling, no AJAX.
+    </p>
+
+    <form id="send-form">
+        <input type="text" id="message" placeholder="send something to the actor" autofocus>
+        <button type="submit">Send</button>
+    </form>
+
+    <ul id="log"></ul>
+</section>
+
+<script>
+    (function () {
+        var scheme = window.location.protocol === "https:" ? "wss://" : "ws://";
+        var socket = new WebSocket(scheme + window.location.host + "@routes.StreamController.stream()");
+
+        var log = document.getElementById("log");
+        var status = document.getElementById("status");
+
+        function append(text) {
+            var item = document.createElement("li");
+            item.textContent = text;
+            log.appendChild(item);
+        }
+
+        socket.onopen = function () {
+            status.textContent = "connected";
+        };
+
+        socket.onmessage = function (event) {
+            append(event.data);
+        };
+
+        socket.onclose = function () {
+            status.textContent = "closed";
+            append("-- socket closed; the UserActor has been told to stop --");
+        };
+
+        socket.onerror = function () {
+            status.textContent = "error";
+        };
+
+        document.getElementById("send-form").addEventListener("submit", function (event) {
+            event.preventDefault();
+            var box = document.getElementById("message");
+            if (box.value) {
+                socket.send(box.value);
+                box.value = "";
+            }
+        });
+    })();
+</script>
+}

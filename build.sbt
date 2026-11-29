@@ -28,6 +28,11 @@ lazy val root = (project in file("."))
       // the classpath, but naming it makes the dependency explicit.
       "org.apache.pekko" %% "pekko-actor-typed" % pekkoVersion,
 
+      // Pekko Streams interop for typed actors. This is what provides
+      // ActorSource, the bridge that lets a typed actor push into the
+      // Pekko Stream that Play uses for a WebSocket.
+      "org.apache.pekko" %% "pekko-stream-typed" % pekkoVersion,
+
       // The Java Pekko Testkit, required by D2 for actor and ActorSystem
       // tests. Test scope only.
       "org.apache.pekko" %% "pekko-actor-testkit-typed" % pekkoVersion % Test

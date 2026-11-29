@@ -9,3 +9,8 @@ GET     /word-stats/:hashtag     controllers.MawaController.wordStats(hashtag: S
 GET     /assets/*file       controllers.Assets.versioned(path="/public", file: Asset)
 
 GET  /post/:id   controllers.MawaController.postDetails(id: String, hashtag: String ?= "")
+
+# Delivery 2: the live, server-pushed view. `/live` serves the page and `/ws`
+# is the WebSocket it opens. One UserActor is spawned per `/ws` connection.
+GET     /live                       controllers.StreamController.live()
+GET     /ws                         controllers.StreamController.stream()
