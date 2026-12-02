@@ -5,6 +5,10 @@
 * and neutral. When some posts could not be analysed, a note says so; those
 * posts are counted as neutral.
 *
+* Delivery 2: every number has an id (stats-total, stats-positive, ...) so
+* the live page can update the panel when a "statistics" message arrives
+* over the WebSocket.
+*
 * @param stats the statistics computed for the retrieved posts
 * @author Om Patel
 *@
@@ -15,19 +19,19 @@
     <dl class="stats-grid">
         <div class="stats-item">
             <dt>Total</dt>
-            <dd>@stats.getTotal</dd>
+            <dd id="stats-total">@stats.getTotal</dd>
         </div>
         <div class="stats-item positive">
             <dt>@models.Sentiment.HAPPY.getEmoticon Positive</dt>
-            <dd>@stats.getPositiveCount <span class="pct">@stats.getPositivePercent%</span></dd>
+            <dd><span id="stats-positive">@stats.getPositiveCount</span> <span class="pct" id="stats-positive-pct">@stats.getPositivePercent%</span></dd>
         </div>
         <div class="stats-item negative">
             <dt>@models.Sentiment.SAD.getEmoticon Negative</dt>
-            <dd>@stats.getNegativeCount <span class="pct">@stats.getNegativePercent%</span></dd>
+            <dd><span id="stats-negative">@stats.getNegativeCount</span> <span class="pct" id="stats-negative-pct">@stats.getNegativePercent%</span></dd>
         </div>
         <div class="stats-item neutral">
             <dt>@models.Sentiment.NEUTRAL.getEmoticon Neutral</dt>
-            <dd>@stats.getNeutralCount <span class="pct">@stats.getNeutralPercent%</span></dd>
+            <dd><span id="stats-neutral">@stats.getNeutralCount</span> <span class="pct" id="stats-neutral-pct">@stats.getNeutralPercent%</span></dd>
         </div>
     </dl>
     @if(stats.getFailedCount > 0) {
