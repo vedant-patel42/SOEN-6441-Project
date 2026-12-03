@@ -9,7 +9,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.Assert.*;
-
+/**
+ * @author Ajita Jane Antony Vincent
+ */
 public class WordStatsJsonTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
