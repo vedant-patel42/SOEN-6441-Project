@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 
+import models.AuthorStat;
 import models.Post;
 import org.apache.pekko.actor.testkit.typed.javadsl.ActorTestKit;
 import org.apache.pekko.actor.testkit.typed.javadsl.TestProbe;
@@ -13,6 +14,7 @@ import org.apache.pekko.actor.typed.Behavior;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import services.analysis.AuthorAnalyzer;
 import services.analysis.ReadabilityAnalyzer;
 import services.analysis.ReadabilityScore;
 import services.analysis.SentimentAnalyzer;
@@ -111,7 +113,8 @@ public class SupervisorActorTest {
     private static Behavior<SupervisorActor.Command> supervisorWith(
             ReadabilityAnalyzer readability) {
         SentimentAnalyzer sentiment = new SentimentAnalyzer();
-        return SupervisorActor.create(readability, sentiment, new StatisticsAnalyzer(sentiment));
+        return SupervisorActor.create(readability, sentiment, new StatisticsAnalyzer(sentiment),
+                new AuthorAnalyzer());
     }
 
     /**
@@ -303,6 +306,7 @@ public class SupervisorActorTest {
         assertSame(first.readability, second.readability);
         assertSame(first.sentiment, second.sentiment);
         assertSame(first.statistics, second.statistics);
+        assertSame(first.authors, second.authors);
     }
 
     /**
@@ -330,6 +334,82 @@ public class SupervisorActorTest {
                 sentimentResults.getRef()));
 
         assertEquals("java", sentimentResults.receiveMessage().hashtag);
+    }
+
+    /**
+     * An author analyser whose first {@code topAuthors} call throws and whose
+     * later calls behave normally.
+     *
+     * @author Jeyasurya Chandrasekaran
+     */
+    private static final class FailingOnceAuthorAnalyzer extends AuthorAnalyzer {
+
+        /** Counts calls; atomic because actors run on dispatcher threads. */
+        private final AtomicInteger calls = new AtomicInteger();
+
+        /**
+         * Throws on the first call, then delegates to the real analysis.
+         *
+         * @param posts the posts to rank
+         * @return the top authors, from the second call on
+         * @author Jeyasurya Chandrasekaran
+         */
+        @Override
+        public List<AuthorStat> topAuthors(List<Post> posts) {
+            if (calls.incrementAndGet() == 1) {
+                throw new IllegalStateException(
+                        "deliberate failure for the supervision test");
+            }
+            return super.topAuthors(posts);
+        }
+    }
+
+    /**
+     * The supervisor spawns the author analysis actor and hands back a working one.
+     *
+     * @author Jeyasurya Chandrasekaran
+     */
+    @Test
+    public void handsBackAWorkingAuthorActor() {
+        ActorRef<SupervisorActor.Command> supervisor =
+                testKit.spawn(supervisorWith(new ReadabilityAnalyzer()));
+
+        ActorRef<AuthorMessages.Command> authors = taskActorsOf(supervisor).authors;
+        assertNotNull(authors);
+
+        TestProbe<AuthorMessages.AuthorsResult> results = testKit.createTestProbe();
+        authors.tell(new AuthorMessages.AnalyzeAuthors("java",
+                Collections.singletonList(postWith("1", "Java is fun.")),
+                results.getRef()));
+
+        results.expectMessage(new AuthorMessages.AuthorsResult("java",
+                List.of(new AuthorStat("someone", "Someone", 1))));
+    }
+
+    /**
+     * The supervisor's restart strategy also covers the author analysis actor:
+     * the failed request gets no reply, and the next one, through the same
+     * reference, is answered.
+     *
+     * @author Jeyasurya Chandrasekaran
+     */
+    @Test
+    public void restartsAFailedAuthorActorAndKeepsServing() {
+        SentimentAnalyzer sentiment = new SentimentAnalyzer();
+        ActorRef<SupervisorActor.Command> supervisor = testKit.spawn(SupervisorActor.create(
+                new ReadabilityAnalyzer(), sentiment, new StatisticsAnalyzer(sentiment),
+                new FailingOnceAuthorAnalyzer()));
+        ActorRef<AuthorMessages.Command> authors = taskActorsOf(supervisor).authors;
+
+        TestProbe<AuthorMessages.AuthorsResult> results = testKit.createTestProbe();
+        List<Post> posts = Collections.singletonList(postWith("1", "Java is fun."));
+
+        authors.tell(new AuthorMessages.AnalyzeAuthors("java", posts, results.getRef()));
+        results.expectNoMessage();
+
+        authors.tell(new AuthorMessages.AnalyzeAuthors("java", posts, results.getRef()));
+        results.expectMessage(new AuthorMessages.AuthorsResult("java",
+                List.of(new AuthorStat("someone", "Someone", 1))));
     }
 
     /**

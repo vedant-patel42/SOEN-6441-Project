@@ -156,6 +156,17 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
         }
     }
 
+    /** An author analysis result, wrapped (individual part, Jeyasurya Chandrasekaran). */
+    static final class GotAuthors implements Command {
+
+        /** The result. */
+        final AuthorMessages.AuthorsResult result;
+
+        GotAuthors(AuthorMessages.AuthorsResult result) {
+            this.result = result;
+        }
+    }
+
     /** The WebSocket closed, so this actor should stop. */
     public static final class Stop implements Command {
 
@@ -274,6 +285,9 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
     /** Where the statistics actor should send its reply. */
     private final ActorRef<StatisticsMessages.StatisticsResult> statisticsReplyTo;
 
+    /** Where the author analysis actor should send its reply. */
+    private final ActorRef<AuthorMessages.AuthorsResult> authorsReplyTo;
+
     /**
      * Returns the behaviour to spawn for one WebSocket connection.
      *
@@ -341,6 +355,8 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
                 context.messageAdapter(SentimentActor.Result.class, GotSentiment::new);
         this.statisticsReplyTo = context.messageAdapter(
                 StatisticsMessages.StatisticsResult.class, GotStatistics::new);
+        this.authorsReplyTo =
+                context.messageAdapter(AuthorMessages.AuthorsResult.class, GotAuthors::new);
 
         // Asked for once, on connection, rather than passed in at
         // construction: a task actor that the supervisor has restarted is
@@ -371,6 +387,7 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
                 .onMessage(GotReadability.class, this::onGotReadability)
                 .onMessage(GotSentiment.class, this::onGotSentiment)
                 .onMessage(GotStatistics.class, this::onGotStatistics)
+                .onMessage(GotAuthors.class, this::onGotAuthors)
                 .onMessage(Stop.class, this::onStop)
                 .build();
     }
@@ -548,7 +565,24 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
     }
 
     /**
-     * Sends everything on screen to all three analysis actors.
+     * Pushes an author analysis result (individual part, Jeyasurya
+     * Chandrasekaran).
+     *
+     * <p>A result for a hashtag the user has since moved away from is dropped,
+     * like every other analysis result.</p>
+     *
+     * @param message the wrapped result
+     * @return {@code this}; the behaviour is unchanged
+     */
+    private Behavior<Command> onGotAuthors(GotAuthors message) {
+        if (message.result.hashtag().equals(currentHashtag)) {
+            socketOut.tell(AuthorJson.toJson(message.result));
+        }
+        return this;
+    }
+
+    /**
+     * Sends everything on screen to all the analysis actors.
      *
      * <p>Three messages, no waiting. Each actor replies when it is done and the
      * reply arrives here as an ordinary message, so a slow analysis delays its
@@ -573,6 +607,8 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
                 hashtag, snapshot, sentimentReplyTo));
         tasks.statistics.tell(new StatisticsMessages.ComputeStatistics(
                 hashtag, snapshot, statisticsReplyTo));
+        tasks.authors.tell(new AuthorMessages.AnalyzeAuthors(
+                hashtag, snapshot, authorsReplyTo));
     }
 
     /**

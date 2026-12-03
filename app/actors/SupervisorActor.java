@@ -8,6 +8,7 @@ import org.apache.pekko.actor.typed.javadsl.AbstractBehavior;
 import org.apache.pekko.actor.typed.javadsl.ActorContext;
 import org.apache.pekko.actor.typed.javadsl.Behaviors;
 import org.apache.pekko.actor.typed.javadsl.Receive;
+import services.analysis.AuthorAnalyzer;
 import services.analysis.ReadabilityAnalyzer;
 import services.analysis.SentimentAnalyzer;
 import services.analysis.StatisticsAnalyzer;
@@ -91,11 +92,14 @@ public class SupervisorActor extends AbstractBehavior<SupervisorActor.Command> {
         /** The statistical analysis actor (individual part, Om Patel). */
         public final ActorRef<StatisticsMessages.Command> statistics;
 
-        // Two individual parts have no Delivery 2 actor yet: author analysis
-        // (Jeyasurya Chandrasekaran) and word statistics (Ajita Sharma). Each
-        // adds one field here, one spawn in the constructor and one line in
-        // UserActor. Nothing else in the project has to change, which is the
-        // reason the references travel in one message class rather than five.
+        /** The author analysis actor (individual part, Jeyasurya Chandrasekaran). */
+        public final ActorRef<AuthorMessages.Command> authors;
+
+        // One individual part has no Delivery 2 actor yet: word statistics
+        // (Ajita Sharma). It adds one field here, one spawn in the constructor
+        // and one line in UserActor. Nothing else in the project has to change,
+        // which is the reason the references travel in one message class
+        // rather than five.
 
         /**
          * Creates the reply.
@@ -103,13 +107,16 @@ public class SupervisorActor extends AbstractBehavior<SupervisorActor.Command> {
          * @param readability the readability analysis actor
          * @param sentiment   the sentiment analysis actor
          * @param statistics  the statistical analysis actor
+         * @param authors     the author analysis actor
          */
         public TaskActors(ActorRef<ReadabilityActor.Command> readability,
                           ActorRef<SentimentActor.Command> sentiment,
-                          ActorRef<StatisticsMessages.Command> statistics) {
+                          ActorRef<StatisticsMessages.Command> statistics,
+                          ActorRef<AuthorMessages.Command> authors) {
             this.readability = readability;
             this.sentiment = sentiment;
             this.statistics = statistics;
+            this.authors = authors;
         }
     }
 
@@ -137,6 +144,9 @@ public class SupervisorActor extends AbstractBehavior<SupervisorActor.Command> {
     /** The shared statistics actor, spawned once. */
     private final ActorRef<StatisticsMessages.Command> statistics;
 
+    /** The shared author analysis actor, spawned once and supervised. */
+    private final ActorRef<AuthorMessages.Command> authors;
+
     /**
      * Returns the behaviour to spawn.
      *
@@ -147,13 +157,16 @@ public class SupervisorActor extends AbstractBehavior<SupervisorActor.Command> {
      * @param readabilityAnalyzer the readability analyser (Vedant Patel)
      * @param sentimentAnalyzer   the sentiment analyser (Vatsal Raviya)
      * @param statisticsAnalyzer  the statistics analyser (Om Patel)
+     * @param authorAnalyzer      the author analyser (Jeyasurya Chandrasekaran)
      * @return a behaviour handling {@link Command}
      */
     public static Behavior<Command> create(ReadabilityAnalyzer readabilityAnalyzer,
                                            SentimentAnalyzer sentimentAnalyzer,
-                                           StatisticsAnalyzer statisticsAnalyzer) {
+                                           StatisticsAnalyzer statisticsAnalyzer,
+                                           AuthorAnalyzer authorAnalyzer) {
         return Behaviors.setup(context -> new SupervisorActor(
-                context, readabilityAnalyzer, sentimentAnalyzer, statisticsAnalyzer));
+                context, readabilityAnalyzer, sentimentAnalyzer, statisticsAnalyzer,
+                authorAnalyzer));
     }
 
     /**
@@ -163,15 +176,18 @@ public class SupervisorActor extends AbstractBehavior<SupervisorActor.Command> {
      * @param readabilityAnalyzer the readability analyser
      * @param sentimentAnalyzer   the sentiment analyser
      * @param statisticsAnalyzer  the statistics analyser
+     * @param authorAnalyzer      the author analyser
      */
     private SupervisorActor(ActorContext<Command> context,
                             ReadabilityAnalyzer readabilityAnalyzer,
                             SentimentAnalyzer sentimentAnalyzer,
-                            StatisticsAnalyzer statisticsAnalyzer) {
+                            StatisticsAnalyzer statisticsAnalyzer,
+                            AuthorAnalyzer authorAnalyzer) {
         super(context);
         Objects.requireNonNull(readabilityAnalyzer, "readabilityAnalyzer must not be null");
         Objects.requireNonNull(sentimentAnalyzer, "sentimentAnalyzer must not be null");
         Objects.requireNonNull(statisticsAnalyzer, "statisticsAnalyzer must not be null");
+        Objects.requireNonNull(authorAnalyzer, "authorAnalyzer must not be null");
 
         this.readability = context.spawn(supervised(ReadabilityActor.create(readabilityAnalyzer)),
                 "readability");
@@ -187,6 +203,8 @@ public class SupervisorActor extends AbstractBehavior<SupervisorActor.Command> {
         // author wrote it, and watching it like the others, is honest about
         // which strategy is in force.
         this.statistics = context.spawn(StatisticsActor.create(statisticsAnalyzer), "statistics");
+        this.authors = context.spawn(supervised(AuthorAnalysisActor.create(authorAnalyzer)),
+                "authors");
 
         // Watching turns a child's death into a Terminated signal delivered to
         // this actor, so a child that exhausts its restart limit is noticed and
@@ -194,9 +212,11 @@ public class SupervisorActor extends AbstractBehavior<SupervisorActor.Command> {
         context.watch(readability);
         context.watch(sentiment);
         context.watch(statistics);
+        context.watch(authors);
 
-        context.getLog().info("Supervisor started with task actors {}, {}, {}",
-                readability.path().name(), sentiment.path().name(), statistics.path().name());
+        context.getLog().info("Supervisor started with task actors {}, {}, {}, {}",
+                readability.path().name(), sentiment.path().name(), statistics.path().name(),
+                authors.path().name());
     }
 
     /**
@@ -239,7 +259,7 @@ public class SupervisorActor extends AbstractBehavior<SupervisorActor.Command> {
      * @return {@code this}; the behaviour is unchanged
      */
     private Behavior<Command> onGetTaskActors(GetTaskActors message) {
-        message.replyTo.tell(new TaskActors(readability, sentiment, statistics));
+        message.replyTo.tell(new TaskActors(readability, sentiment, statistics, authors));
         return this;
     }
 
