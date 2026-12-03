@@ -172,6 +172,7 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
         // rather than waiting out the first interval. In step 4 this becomes
         // the "10 latest results" the deliverable asks for on connection.
         socketOut.tell("connected");
+        context.getLog().info("UserActor started for a new connection: {}", context.getSelf().path().name());
     }
 
     /**
@@ -224,6 +225,7 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
      * @return {@link Behaviors#stopped()}
      */
     private Behavior<Command> onStop(Stop message) {
+        getContext().getLog().info("UserActor stopping: {}", getContext().getSelf().path().name());
         return Behaviors.stopped();
     }
 }
