@@ -3,6 +3,7 @@ package actors;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import models.PageCursor;
@@ -817,6 +818,141 @@ public class UserActorTest {
 
         assertEquals("scala", awaitType(socket, PostJson.TYPE_READABILITY)
                 .get("hashtag").asText());
+    }
+
+    /**
+     * Posts are shown before the supervisor has replied; the analyses wait.
+     *
+     * <p>The supervisor's reply and the first fetch race each other, and on a
+     * fast fetch the posts win. This pins the behaviour for that case: the rows
+     * appear immediately, no analysis is dispatched because there is nowhere to
+     * send it, and when the reply does land the actor analyses what is already
+     * on screen rather than waiting for the next post &mdash; which on a quiet
+     * hashtag could be minutes.</p>
+     *
+     * <p>A plain {@link TestProbe} is the supervisor here precisely because it
+     * records without replying, which is what lets the test hold the reply back
+     * until it chooses.</p>
+     */
+    @Test
+    public void showsPostsBeforeTheSupervisorRepliesAndAnalysesWhenItDoes() {
+        TestProbe<String> socket = testKit.createTestProbe();
+        TestProbe<SupervisorActor.Command> supervisor = testKit.createTestProbe();
+        TestProbe<ReadabilityActor.Command> readability = testKit.createTestProbe();
+        TestProbe<SentimentActor.Command> sentiment = testKit.createTestProbe();
+        TestProbe<StatisticsMessages.Command> statistics = testKit.createTestProbe();
+        FakeService service = new FakeService().returning(posts("1", "2"));
+
+        ActorRef<UserActor.Command> user = testKit.spawn(UserActor.create(
+                socket.getRef(), service, supervisor.getRef(), FAST_REFRESH));
+
+        SupervisorActor.GetTaskActors request =
+                (SupervisorActor.GetTaskActors) supervisor.receiveMessage();
+
+        user.tell(new UserActor.FromClient("java"));
+
+        // Posts arrive with no task actors available, so nothing is analysed.
+        assertEquals(2, idsOf(awaitType(socket, PostJson.TYPE_POSTS)).size());
+        readability.expectNoMessage(Duration.ofMillis(200));
+
+        request.replyTo.tell(new SupervisorActor.TaskActors(
+                readability.getRef(), sentiment.getRef(), statistics.getRef()));
+
+        // The reply triggers an analysis of what is already displayed.
+        assertEquals(2, ((ReadabilityActor.Analyze) readability.receiveMessage())
+                .posts.size());
+        assertNotNull(sentiment.receiveMessage());
+        assertNotNull(statistics.receiveMessage());
+    }
+
+    /**
+     * A fetch result for a hashtag the user has left is ignored.
+     *
+     * <p>{@code PostsFetched} is package-private, so this test can send one
+     * directly rather than contriving a slow HTTP response. That is the
+     * advantage of keeping the message package-private instead of public: it
+     * is unreachable from the application and reachable from its test.</p>
+     */
+    @Test
+    public void ignoresAFetchResultForAnAbandonedHashtag() {
+        TestProbe<String> socket = testKit.createTestProbe();
+        FakeService service = new FakeService().returning(posts("1"));
+
+        ActorRef<UserActor.Command> user = spawnUser(socket, service);
+        user.tell(new UserActor.FromClient("java"));
+        awaitType(socket, PostJson.TYPE_POSTS);
+
+        user.tell(new UserActor.PostsFetched("python", posts("99"), true, null));
+
+        // Nothing for #python is ever pushed: the service keeps returning the
+        // same post, which de-duplication swallows, so the socket stays quiet.
+        socket.expectNoMessage(Duration.ofMillis(300));
+    }
+
+    /**
+     * A null entry in a fetched page is skipped rather than thrown on.
+     *
+     * <p>A thrown exception here would kill the connection and lose the user's
+     * history, which is a disproportionate response to one malformed item.</p>
+     */
+    @Test
+    public void skipsNullPostsFromTheService() {
+        TestProbe<String> socket = testKit.createTestProbe();
+        List<Post> withNull = new ArrayList<>(posts("1"));
+        withNull.add(null);
+        FakeService service = new FakeService().returning(withNull);
+
+        ActorRef<UserActor.Command> user = spawnUser(socket, service);
+        user.tell(new UserActor.FromClient("java"));
+
+        assertEquals(Collections.singletonList("1"),
+                idsOf(awaitType(socket, PostJson.TYPE_POSTS)));
+    }
+
+    /** A sentiment result for an abandoned hashtag is dropped. */
+    @Test
+    public void dropsASentimentResultForAnAbandonedHashtag() {
+        TestProbe<String> socket = testKit.createTestProbe();
+        Tasks tasks = new Tasks();
+        FakeService service = new FakeService().returning(posts("1"));
+
+        ActorRef<UserActor.Command> user = testKit.spawn(UserActor.create(
+                socket.getRef(), service, tasks.supervisor, FAST_REFRESH));
+        user.tell(new UserActor.FromClient("java"));
+
+        SentimentActor.Analyze request =
+                (SentimentActor.Analyze) tasks.sentiment.receiveMessage();
+
+        // #python was never searched, so this result is for nothing on screen.
+        request.replyTo.tell(new SentimentActor.Result("python", Sentiment.SAD,
+                Collections.emptyMap()));
+        request.replyTo.tell(new SentimentActor.Result("java", Sentiment.HAPPY,
+                Collections.emptyMap()));
+
+        assertEquals("happy", awaitType(socket, PostJson.TYPE_SENTIMENT)
+                .get("overall").asText());
+    }
+
+    /** A statistics result for an abandoned hashtag is dropped. */
+    @Test
+    public void dropsAStatisticsResultForAnAbandonedHashtag() {
+        TestProbe<String> socket = testKit.createTestProbe();
+        Tasks tasks = new Tasks();
+        FakeService service = new FakeService().returning(posts("1"));
+
+        ActorRef<UserActor.Command> user = testKit.spawn(UserActor.create(
+                socket.getRef(), service, tasks.supervisor, FAST_REFRESH));
+        user.tell(new UserActor.FromClient("java"));
+
+        StatisticsMessages.ComputeStatistics request =
+                (StatisticsMessages.ComputeStatistics) tasks.statistics.receiveMessage();
+
+        request.replyTo().tell(new StatisticsMessages.StatisticsResult("python",
+                new PostStatistics(99, 0, 0, 99, 0)));
+        request.replyTo().tell(new StatisticsMessages.StatisticsResult("java",
+                new PostStatistics(1, 1, 0, 0, 0)));
+
+        assertEquals(1, awaitType(socket, StatisticsJson.TYPE).get("total").asInt());
     }
 
     /** The initial push size is the ten the deliverable names. */

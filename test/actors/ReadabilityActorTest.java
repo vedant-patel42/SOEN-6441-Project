@@ -286,4 +286,46 @@ public class ReadabilityActorTest {
         assertEquals(3, result.overview.getWords());
         assertTrue(kit.isAlive());
     }
+
+    /**
+     * A null entry in the list is skipped rather than thrown on.
+     *
+     * <p>Nothing in the application sends a list containing a null today. The
+     * guard exists because {@code Analyze} is a public message class that any
+     * actor may construct, and an actor that throws is an actor the supervisor
+     * has to restart. This test is what makes the guard a decision rather than
+     * dead defensive code.</p>
+     */
+    @Test
+    public void skipsNullPostsInTheList() {
+        TestProbe<ReadabilityActor.Result> probe = testKit.createTestProbe();
+        ActorRef<ReadabilityActor.Command> actor =
+                testKit.spawn(ReadabilityActor.create(analyzer));
+
+        actor.tell(new ReadabilityActor.Analyze("java",
+                Arrays.asList(postWith("1", "Java is fun."), null),
+                probe.getRef()));
+
+        ReadabilityActor.Result result = probe.receiveMessage();
+
+        assertEquals(1, result.perPost.size());
+        assertFalse(result.scoreOf("1").isEmpty());
+    }
+
+    /**
+     * Every field of {@link ReadabilityActor.Result} tolerates null.
+     *
+     * <p>The three substitutions in the constructor are what let the browser
+     * and the templates read a result without a null check anywhere. Each one
+     * needs exercising or it is an untested promise.</p>
+     */
+    @Test
+    public void resultSubstitutesSafeValuesForNulls() {
+        ReadabilityActor.Result result = new ReadabilityActor.Result(null, null, null);
+
+        assertEquals("", result.hashtag);
+        assertTrue(result.overview.isEmpty());
+        assertTrue(result.perPost.isEmpty());
+        assertTrue(result.scoreOf("anything").isEmpty());
+    }
 }
