@@ -156,6 +156,16 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
         }
     }
 
+    /** A word-frequency result, wrapped (individual part, Ajita Jane Antony Vincent). */
+    static final class GotWordStats implements Command {
+        /** The result. */
+        final WordStatsMessages.WordStatsResult result;
+
+        GotWordStats(WordStatsMessages.WordStatsResult result) {
+            this.result = result;
+        }
+    }
+
     /** An author analysis result, wrapped (individual part, Jeyasurya Chandrasekaran). */
     static final class GotAuthors implements Command {
 
@@ -288,6 +298,9 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
     /** Where the author analysis actor should send its reply. */
     private final ActorRef<AuthorMessages.AuthorsResult> authorsReplyTo;
 
+    /** Where the word-frequency actor should send its reply. */
+    private final ActorRef<WordStatsMessages.WordStatsResult> wordStatsReplyTo;
+
     /**
      * Returns the behaviour to spawn for one WebSocket connection.
      *
@@ -357,6 +370,8 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
                 StatisticsMessages.StatisticsResult.class, GotStatistics::new);
         this.authorsReplyTo =
                 context.messageAdapter(AuthorMessages.AuthorsResult.class, GotAuthors::new);
+        this.wordStatsReplyTo = context.messageAdapter(
+                WordStatsMessages.WordStatsResult.class, GotWordStats::new);
 
         // Asked for once, on connection, rather than passed in at
         // construction: a task actor that the supervisor has restarted is
@@ -388,6 +403,7 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
                 .onMessage(GotSentiment.class, this::onGotSentiment)
                 .onMessage(GotStatistics.class, this::onGotStatistics)
                 .onMessage(GotAuthors.class, this::onGotAuthors)
+                .onMessage(GotWordStats.class, this::onGotWordStats)
                 .onMessage(Stop.class, this::onStop)
                 .build();
     }
@@ -582,6 +598,19 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
     }
 
     /**
+     * Pushes the word-frequency result to the browser for the active hashtag.
+     *(individual part, Ajita Jane Antony Vincent).
+     * @param message wrapped word-frequency result
+     * @return current behaviour
+     */
+    private Behavior<Command> onGotWordStats(GotWordStats message) {
+        if (message.result.hashtag().equals(currentHashtag)) {
+            socketOut.tell(WordStatsJson.toJson(message.result));
+        }
+        return this;
+    }
+
+    /**
      * Sends everything on screen to all the analysis actors.
      *
      * <p>Three messages, no waiting. Each actor replies when it is done and the
@@ -609,6 +638,11 @@ public class UserActor extends AbstractBehavior<UserActor.Command> {
                 hashtag, snapshot, statisticsReplyTo));
         tasks.authors.tell(new AuthorMessages.AnalyzeAuthors(
                 hashtag, snapshot, authorsReplyTo));
+        // Keep the four-actor TaskActors constructor compatible with existing tests.
+        if (tasks.wordStats != null) {
+            tasks.wordStats.tell(new WordStatsMessages.ComputeWordStats(
+                    hashtag, snapshot, wordStatsReplyTo));
+        }
     }
 
     /**
