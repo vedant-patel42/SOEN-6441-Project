@@ -59,6 +59,21 @@
     <ol id="authors-list"></ol>
 </section>
 
+@* ----- Individual part: word statistics (Ajita Jane Antony Vincent) ----- *@
+<section class="panel" id="word-stats-panel" hidden>
+    <h2>Word statistics</h2>
+    <p class="muted">Word frequencies for the current hashtag, updated automatically.</p>
+    <table>
+        <thead>
+        <tr>
+            <th>Word</th>
+            <th>Frequency</th>
+        </tr>
+        </thead>
+        <tbody id="word-stats-body"></tbody>
+    </table>
+</section>
+
 @* ----- Individual part: post readability (Vedant Patel), section 4.3 ----- *@
 <section class="panel readability" id="readability-panel" hidden>
     <h2>Overview readability</h2>
@@ -193,6 +208,7 @@
                     document.getElementById("readability-panel").hidden = true;
                     document.getElementById("statistics-panel").hidden = true;
                     document.getElementById("authors-panel").hidden = true;
+                    document.getElementById("word-stats-panel").hidden = true;
                     document.getElementById("sentiment-overall").hidden = true;
                 }
                 // Newest first in the payload; prepending keeps newest first
@@ -232,6 +248,11 @@
 
             if (message.type === "authors") {
                 showAuthors(message);
+                return;
+            }
+
+            if (message.type === "wordStats") {
+                showWordStats(message);
                 return;
             }
 
@@ -318,10 +339,38 @@
             for (var i = 0; i < message.authors.length; i++) {
                 var author = message.authors[i];
                 var item = document.createElement("li");
-                item.textContent = author.displayName + " (@@" + author.acct + ") \u2014 "
+                item.textContent = author.displayName + " (@@" + author.acct + ") — "
                     + author.postCount + (author.postCount === 1 ? " post" : " posts");
                 authorList.appendChild(item);
             }
+        }
+
+        // ----- Individual part: word statistics (Ajita Jane Antony Vincent)-----
+        function showWordStats(message) {
+            var panel = document.getElementById("word-stats-panel");
+            var tbody = document.getElementById("word-stats-body");
+
+            panel.hidden = false;
+            tbody.innerHTML = "";
+
+            var entries = Object.entries(message.frequencies || {})
+                .sort(function (a, b) {
+                    return b[1] - a[1] || a[0].localeCompare(b[0]);
+                });
+
+            entries.forEach(function (entry) {
+                var row = document.createElement("tr");
+
+                var wordCell = document.createElement("td");
+                wordCell.textContent = entry[0];
+
+                var frequencyCell = document.createElement("td");
+                frequencyCell.textContent = entry[1];
+
+                row.appendChild(wordCell);
+                row.appendChild(frequencyCell);
+                tbody.appendChild(row);
+            });
         }
 
         socket.onopen = function () {
