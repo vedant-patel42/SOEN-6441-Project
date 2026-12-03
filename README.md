@@ -110,8 +110,8 @@ Linked from the landing page. Enter a hashtag and the page:
 1. shows the **10 latest** posts immediately;
 2. then appends new posts as they appear, pushed by the server, with no further
    request from the browser;
-3. fills in the readability, sentiment and statistics panels as each analysis
-   completes;
+3. fills in the readability, sentiment, statistics, top-authors and
+   word-statistics panels as each analysis completes;
 4. shows the search history for that connection only.
 
 Open two browser tabs with different hashtags to see the per-user actors: each
@@ -140,10 +140,12 @@ is the one in `SearchCache` left from Delivery 1.
 | `ReadabilityActor` | Wraps `ReadabilityAnalyzer` (Vedant Patel). |
 | `SentimentActor` | Wraps `SentimentAnalyzer` (Vatsal Raviya). |
 | `StatisticsActor` | Wraps `StatisticsAnalyzer` (Om Patel). Carries its own restart strategy. |
+| `AuthorAnalysisActor` | Wraps `AuthorAnalyzer` (Jeyasurya Chandrasekaran). |
+| `WordStatsActor` | Wraps `WordStats` (Ajita Jane Antony Vincent). |
 
-Supporting classes: `PostJson` and `StatisticsJson` serialise each push, every
-message tagged with a `type` field so one browser handler can route all of
-them. `app/Module.java` is Play's auto-loaded Guice module and the bridge
+Supporting classes: `PostJson`, `StatisticsJson`, `AuthorJson` and
+`WordStatsJson` serialise each push, every message tagged with a `type` field
+so one browser handler can route all of them. `app/Module.java` is Play's auto-loaded Guice module and the bridge
 between Guice and Pekko — Guice cannot inject into an actor, because Pekko
 constructs actors, so the module receives the analysers and hands them to the
 supervisor as constructor arguments.
@@ -161,7 +163,9 @@ MastodonServiceImpl ──► SearchCache (accumulates; no page stored)
         │                                                 │
         ├──► ReadabilityActor ──► Result ──► PostJson ─────┤
         ├──► SentimentActor   ──► Result ──► PostJson ─────┤
-        └──► StatisticsActor  ──► Result ──► StatisticsJson┤
+        ├──► StatisticsActor  ──► Result ──► StatisticsJson┤
+        ├──► AuthorAnalysisActor ─► Result ─► AuthorJson ──┤
+        └──► WordStatsActor   ──► Result ──► WordStatsJson ┤
                                                            ▼
                                               ActorRef<String>
                                                            │
@@ -170,7 +174,7 @@ MastodonServiceImpl ──► SearchCache (accumulates; no page stored)
                                                   live.scala.html
 ```
 
-The three analyses are dispatched together and reported separately, so a slow
+The five analyses are dispatched together and reported separately, so a slow
 analysis delays its own panel and nothing else.
 
 ---
@@ -178,7 +182,7 @@ analysis delays its own panel and nothing else.
 ## Testing and coverage
 
 ```bash
-sbt clean test      # 436 tests
+sbt clean test      # 479 tests
 sbt clean jacoco    # 100% branch coverage
 sbt doc             # Javadoc into target/scala-2.13/api
 ```
