@@ -400,4 +400,33 @@ public class ReadabilityAnalyzerTest {
         assertEquals(2, score.getWords());
         assertEquals(2, score.getSyllables());     // one each, via the floor
     }
+
+    /**
+     * A null entry in the list is skipped rather than throwing.
+     *
+     * <p>Delivery 1 guarded {@code analyzePost(null)} but not the overview, so
+     * a list containing a null scored every post and then failed on the join.
+     * Found by the Delivery 2 actor test that sends exactly such a list, and
+     * fixed here rather than in the actor so that every caller benefits and so
+     * that this class matches {@code SentimentAnalyzer.overallSentiment} and
+     * {@code StatisticsAnalyzer}, which both already tolerate nulls.</p>
+     */
+    @Test
+    public void overviewSkipsNullPostsInTheList() {
+        Post post = postWith("1", "The cat sat on the mat.");
+
+        ReadabilityScore withNull = analyzer.analyzeOverview(Arrays.asList(post, null));
+        ReadabilityScore withoutNull =
+                analyzer.analyzeOverview(Collections.singletonList(post));
+
+        assertEquals(withoutNull.getWords(), withNull.getWords());
+        assertEquals(withoutNull.getReadingEase(), withNull.getReadingEase(), DELTA);
+        assertFalse(withNull.isEmpty());
+    }
+
+    /** Boundary: a list of nothing but nulls scores as empty, not as a crash. */
+    @Test
+    public void overviewOfOnlyNullsIsEmpty() {
+        assertTrue(analyzer.analyzeOverview(Arrays.asList(null, null)).isEmpty());
+    }
 }

@@ -5,6 +5,7 @@ import models.Post;
 import javax.inject.Singleton;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -80,6 +81,7 @@ public class ReadabilityAnalyzer {
         }
 
         String combined = posts.stream()
+                .filter(Objects::nonNull)
                 .map(Post::getContentText)
                 .filter(text -> !text.isBlank())
                 .collect(Collectors.joining(" "));
