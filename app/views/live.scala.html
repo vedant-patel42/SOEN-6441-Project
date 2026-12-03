@@ -1,74 +1,318 @@
 @*
-* Delivery 2 connection test page.
+* The live feed: Delivery 2's server-push page.
 *
-* Temporary: this page exists to prove the WebSocket push path on its own,
-* before any real data flows through it. In step 6 its JavaScript moves into
-* search.scala.html, where the appended elements become post rows instead of
-* log lines, and this file is deleted.
+* There is no form submission and no AJAX request anywhere on this page. The
+* browser opens one WebSocket, sends a hashtag down it once, and from then on
+* only ever receives. Everything that appears below arrives because the server
+* decided to send it.
+*
+* The three analysis panels are filled by their own pushes, each arriving
+* separately from the posts, so a post is shown as soon as it exists and its
+* scores appear a moment later.
+*
+* This page is the reactive view. search.scala.html is kept as Delivery 1's
+* paged request/response view, so both are demonstrable and neither teammate's
+* server-rendered work had to be deleted to build this.
 *
 * @author Vedant Patel
 *@
 @()
 
-@main("MAWA - live connection test") {
+@main("MAWA - live") {
 
-<section class="panel">
-    <h1>Live connection test</h1>
-
-    <p>
-        Status: <strong id="status">connecting&hellip;</strong>
-    </p>
-
-    <p>
-        The server pushes a line every @actors.UserActor.TICK_INTERVAL.toSeconds() seconds.
-        Nothing below is requested by the browser &mdash; no polling, no AJAX.
-    </p>
-
-    <form id="send-form">
-        <input type="text" id="message" placeholder="send something to the actor" autofocus>
-        <button type="submit">Send</button>
+<section class="panel compact">
+    <form id="watch-form" onsubmit="return false;">
+        <div class="field-row">
+            <span class="hash">#</span>
+            <input type="text" id="hashtag" placeholder="hashtag to watch" autofocus autocomplete="off">
+            <button type="submit">Watch</button>
+        </div>
     </form>
-
-    <ul id="log"></ul>
 </section>
+
+<section class="panel compact">
+    <p class="meta">
+        Socket: <strong id="status">connecting&hellip;</strong>
+        &middot; refreshed every @actors.UserActor.REFRESH_INTERVAL.toSeconds() seconds, server-pushed
+    </p>
+    <p class="meta" id="notice"></p>
+    <p class="meta">
+        Search history (this connection only): <span id="history">&mdash;</span>
+    </p>
+</section>
+
+@* ----- Individual part: statistical analysis (Om Patel), section 4.3 ----- *@
+<section class="panel" id="statistics-panel" hidden>
+    <h2>Post statistics</h2>
+    <div class="stat-grid">
+        <div class="stat"><span class="stat-value" id="stat-total">0</span><span class="stat-label">Total</span></div>
+        <div class="stat"><span class="stat-value" id="stat-positive">0</span><span class="stat-label">Positive</span></div>
+        <div class="stat"><span class="stat-value" id="stat-negative">0</span><span class="stat-label">Negative</span></div>
+        <div class="stat"><span class="stat-value" id="stat-neutral">0</span><span class="stat-label">Neutral</span></div>
+    </div>
+</section>
+
+@* ----- Individual part: post readability (Vedant Patel), section 4.3 ----- *@
+<section class="panel readability" id="readability-panel" hidden>
+    <h2>Overview readability</h2>
+    <p class="muted" id="readability-empty" hidden>Not enough text in these posts to compute a score.</p>
+    <div class="stat-grid" id="readability-stats">
+        <div class="stat">
+            <span class="stat-value" id="read-grade">0</span>
+            <span class="stat-label">Flesch&ndash;Kincaid Grade Level</span>
+        </div>
+        <div class="stat">
+            <span class="stat-value" id="read-ease">0</span>
+            <span class="stat-label">Flesch Reading Ease <span class="muted" id="read-label"></span></span>
+        </div>
+        <div class="stat">
+            <span class="stat-value" id="read-words">0</span>
+            <span class="stat-label">Words</span>
+        </div>
+        <div class="stat">
+            <span class="stat-value" id="read-sentences">0</span>
+            <span class="stat-label">Sentences</span>
+        </div>
+    </div>
+</section>
+
+<h1 class="results-title">
+    Live results <span class="count" id="count">0 posts</span>
+    @* ----- Individual part: sentiment (Vatsal Raviya), section 4.3 ----- *@
+    <span class="sentiment-overall" id="sentiment-overall" hidden></span>
+</h1>
+
+<ol class="posts" id="posts"></ol>
 
 <script>
     (function () {
         var scheme = window.location.protocol === "https:" ? "wss://" : "ws://";
         var socket = new WebSocket(scheme + window.location.host + "@routes.StreamController.stream()");
 
-        var log = document.getElementById("log");
-        var status = document.getElementById("status");
+        var statusLabel = document.getElementById("status");
+        var noticeLabel = document.getElementById("notice");
+        var historyLabel = document.getElementById("history");
+        var countLabel = document.getElementById("count");
+        var list = document.getElementById("posts");
 
-        function append(text) {
+        // The one place the number of rows on screen is read from, so the
+        // counter can never disagree with the list.
+        function refreshCount() {
+            var total = list.children.length;
+            countLabel.textContent = total + (total === 1 ? " post" : " posts");
+        }
+
+        // Builds one row. The classes are the same ones search.scala.html
+        // uses, so the live feed and the paged results look identical without
+        // a second stylesheet.
+        function row(post) {
             var item = document.createElement("li");
-            item.textContent = text;
-            log.appendChild(item);
+            item.className = "post";
+            // How an analysis result finds its row later.
+            item.setAttribute("data-post-id", post.id);
+
+            var head = document.createElement("div");
+            head.className = "post-head";
+
+            var author = document.createElement("span");
+            author.className = "author";
+            author.textContent = post.author;
+            head.appendChild(author);
+
+            var acct = document.createElement("span");
+            acct.className = "acct";
+            acct.textContent = "@@" + post.acct;
+            head.appendChild(acct);
+
+            var meta = document.createElement("span");
+            meta.className = "meta";
+            meta.textContent = post.created;
+            head.appendChild(meta);
+
+            var language = document.createElement("span");
+            language.className = "badge";
+            language.textContent = post.language;
+            head.appendChild(language);
+
+            // Placeholders for the two per-post analyses. They are filled in
+            // when those results arrive, which is a separate push: a post is
+            // never held back waiting for a score.
+            var sentimentBadge = document.createElement("span");
+            sentimentBadge.className = "badge sentiment-badge";
+            sentimentBadge.setAttribute("data-role", "sentiment");
+            sentimentBadge.hidden = true;
+            head.appendChild(sentimentBadge);
+
+            var body = document.createElement("p");
+            body.className = "content";
+            body.textContent = post.text;
+
+            var foot = document.createElement("div");
+            foot.className = "post-foot";
+
+            var scoreLabel = document.createElement("span");
+            scoreLabel.className = "score muted";
+            scoreLabel.setAttribute("data-role", "readability");
+            scoreLabel.textContent = "readability pending";
+            foot.appendChild(scoreLabel);
+
+            if (post.url) {
+                var link = document.createElement("a");
+                link.href = post.url;
+                link.target = "_blank";
+                link.rel = "noopener";
+                link.textContent = "View on Mastodon";
+                foot.appendChild(link);
+            }
+
+            item.appendChild(head);
+            item.appendChild(body);
+            item.appendChild(foot);
+            return item;
+        }
+
+        // One handler for every kind of push. The server tags each message
+        // with a "type", which is what makes a single socket able to carry
+        // posts, history and notices without the browser guessing.
+        socket.onmessage = function (event) {
+            var message = JSON.parse(event.data);
+
+            if (message.type === "posts") {
+                if (!message.append) {
+                    // A new search: clear the rows and hide the analysis
+                    // panels, so the previous hashtag's numbers are never on
+                    // screen beside this hashtag's posts.
+                    list.innerHTML = "";
+                    document.getElementById("readability-panel").hidden = true;
+                    document.getElementById("statistics-panel").hidden = true;
+                    document.getElementById("sentiment-overall").hidden = true;
+                }
+                // Newest first in the payload; prepending keeps newest first
+                // on screen when these are new arrivals.
+                for (var i = 0; i < message.posts.length; i++) {
+                    var built = row(message.posts[i]);
+                    if (message.append) {
+                        list.insertBefore(built, list.firstChild);
+                    } else {
+                        list.appendChild(built);
+                    }
+                }
+                refreshCount();
+                return;
+            }
+
+            if (message.type === "history") {
+                historyLabel.textContent =
+                    message.hashtags.length === 0 ? "—" : "#" + message.hashtags.join(", #");
+                return;
+            }
+
+            if (message.type === "readability") {
+                showReadability(message);
+                return;
+            }
+
+            if (message.type === "sentiment") {
+                showSentiment(message);
+                return;
+            }
+
+            if (message.type === "statistics") {
+                showStatistics(message);
+                return;
+            }
+
+            if (message.type === "notice") {
+                noticeLabel.textContent = message.message;
+            }
+        };
+
+        // Finds the element inside one post's row that carries an analysis.
+        function partOf(postId, role) {
+            var item = list.querySelector('[data-post-id="' + postId + '"]');
+            return item === null ? null : item.querySelector('[data-role="' + role + '"]');
+        }
+
+        // ----- Individual part: post readability (Vedant Patel) -----
+        function showReadability(message) {
+            document.getElementById("readability-panel").hidden = false;
+
+            var overview = message.overview;
+            document.getElementById("readability-empty").hidden = !overview.empty;
+            document.getElementById("readability-stats").hidden = overview.empty;
+
+            document.getElementById("read-grade").textContent = overview.gradeLevel;
+            document.getElementById("read-ease").textContent = overview.readingEase;
+            document.getElementById("read-label").textContent = overview.label;
+            document.getElementById("read-words").textContent = overview.words;
+            document.getElementById("read-sentences").textContent = overview.sentences;
+
+            for (var id in message.perPost) {
+                if (!Object.prototype.hasOwnProperty.call(message.perPost, id)) {
+                    continue;
+                }
+                var target = partOf(id, "readability");
+                if (target === null) {
+                    continue;
+                }
+                var score = message.perPost[id];
+                if (score.empty) {
+                    target.className = "score muted";
+                    target.textContent = "no readability score";
+                } else {
+                    target.className = "score";
+                    target.textContent = "grade " + score.gradeLevel
+                        + " · ease " + score.readingEase;
+                }
+            }
+        }
+
+        // ----- Individual part: sentiment (Vatsal Raviya) -----
+        function showSentiment(message) {
+            var overall = document.getElementById("sentiment-overall");
+            overall.hidden = false;
+            overall.textContent = message.overall + " " + message.overallEmoticon;
+
+            for (var id in message.perPost) {
+                if (!Object.prototype.hasOwnProperty.call(message.perPost, id)) {
+                    continue;
+                }
+                var badge = partOf(id, "sentiment");
+                if (badge !== null) {
+                    badge.hidden = false;
+                    badge.textContent = message.perPost[id].name
+                        + " " + message.perPost[id].emoticon;
+                }
+            }
+        }
+
+        // ----- Individual part: statistical analysis (Om Patel) -----
+        function showStatistics(message) {
+            document.getElementById("statistics-panel").hidden = false;
+            document.getElementById("stat-total").textContent = message.total;
+            document.getElementById("stat-positive").textContent = message.positive;
+            document.getElementById("stat-negative").textContent = message.negative;
+            document.getElementById("stat-neutral").textContent = message.neutral;
         }
 
         socket.onopen = function () {
-            status.textContent = "connected";
-        };
-
-        socket.onmessage = function (event) {
-            append(event.data);
+            statusLabel.textContent = "connected";
         };
 
         socket.onclose = function () {
-            status.textContent = "closed";
-            append("-- socket closed; the UserActor has been told to stop --");
+            statusLabel.textContent = "closed";
+            noticeLabel.textContent = "Socket closed. Reload to watch again.";
         };
 
         socket.onerror = function () {
-            status.textContent = "error";
+            statusLabel.textContent = "error";
         };
 
-        document.getElementById("send-form").addEventListener("submit", function (event) {
+        document.getElementById("watch-form").addEventListener("submit", function (event) {
             event.preventDefault();
-            var box = document.getElementById("message");
-            if (box.value) {
-                socket.send(box.value);
-                box.value = "";
+            var box = document.getElementById("hashtag");
+            if (box.value.trim() !== "") {
+                socket.send(box.value.trim());
             }
         });
     })();

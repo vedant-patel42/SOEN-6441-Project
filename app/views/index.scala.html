@@ -8,20 +8,27 @@
 @(hashtag: String, message: String)
 
 @main("MAWA - Search Mastodon") {
-    <section class="panel">
-        <h1>Search Mastodon by hashtag</h1>
+<section class="panel">
+    <h1>Search Mastodon by hashtag</h1>
 
-        @if(message.nonEmpty) {
-            <p class="message" role="alert">@message</p>
-        }
+    @if(message.nonEmpty) {
+    <p class="message" role="alert">@message</p>
+    }
 
-        <form action="@routes.MawaController.search("")" method="GET">
-            <div class="field-row">
-                <span class="hash">#</span>
-                <input type="text" name="hashtag" value="@hashtag" placeholder="java" autofocus>
-                <button type="submit">Search</button>
-            </div>
-            <p class="hint">Enter the hashtag without the &ldquo;#&rdquo; character.</p>
-        </form>
-    </section>
+    <form action="@routes.MawaController.search("")" method="GET">
+    <div class="field-row">
+        <span class="hash">#</span>
+        <input type="text" name="hashtag" value="@hashtag" placeholder="java" autofocus>
+        <button type="submit">Search</button>
+    </div>
+    <p class="hint">Enter the hashtag without the &ldquo;#&rdquo; character.</p>
+    </form>
+
+    @* Delivery 2: the reactive view, where results are pushed by the
+    * server over a WebSocket rather than fetched page by page. *@
+    <p class="hint">
+        Or open the <a href="@routes.StreamController.live()">live feed</a>,
+        which updates itself as new posts arrive.
+    </p>
+</section>
 }

@@ -1,5 +1,6 @@
 package controllers;
 
+import actors.SupervisorActor;
 import actors.UserActor;
 import org.apache.pekko.NotUsed;
 import org.apache.pekko.actor.ActorSystem;
@@ -15,6 +16,7 @@ import org.apache.pekko.stream.typed.javadsl.ActorSource;
 import play.mvc.Controller;
 import play.mvc.Result;
 import play.mvc.WebSocket;
+import services.MastodonService;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -64,15 +66,47 @@ public class StreamController extends Controller {
     private final Materializer materializer;
 
     /**
-     * Creates the controller with its two Pekko collaborators injected.
+     * Where posts come from.
+     *
+     * <p>Injected here and handed to each {@link UserActor}, because Guice
+     * cannot inject into an actor &mdash; Pekko constructs actors, not Guice.
+     * The controller is a Guice-managed object, so it is the natural place to
+     * receive the service and pass it along as a constructor argument.</p>
+     *
+     * <p>Interface, not {@code MastodonServiceImpl}: that is what lets the
+     * tests substitute a fake with no HTTP in it, which is the mocking section
+     * 5 of the deliverable asks for.</p>
+     */
+    private final MastodonService service;
+
+    /**
+     * The single supervisor owning the three analysis actors.
+     *
+     * <p>Provided by {@code Module}, which is where it is spawned. Each user
+     * actor is handed this reference and asks it for the task actors, so the
+     * analysis actors are spawned once for the whole application rather than
+     * once per connection &mdash; they are stateless, so sharing them is both
+     * safe and the point.</p>
+     */
+    private final ActorRef<SupervisorActor.Command> supervisor;
+
+    /**
+     * Creates the controller with its collaborators injected.
      *
      * @param actorSystem  Play's ActorSystem, used to spawn the user actors
      * @param materializer materialises the stream behind each WebSocket
+     * @param service      the Mastodon service each user actor fetches through
+     * @param supervisor   the supervisor owning the analysis actors
      */
     @Inject
-    public StreamController(ActorSystem actorSystem, Materializer materializer) {
+    public StreamController(ActorSystem actorSystem,
+                            Materializer materializer,
+                            MastodonService service,
+                            ActorRef<SupervisorActor.Command> supervisor) {
         this.actorSystem = actorSystem;
         this.materializer = materializer;
+        this.service = service;
+        this.supervisor = supervisor;
     }
 
     /**
@@ -147,7 +181,7 @@ public class StreamController extends Controller {
 
             ActorRef<UserActor.Command> user = Adapter.spawn(
                     actorSystem,
-                    UserActor.create(socketOut),
+                    UserActor.create(socketOut, service, supervisor),
                     "user-" + UUID.randomUUID());
 
             Sink<String, ?> inbound = Sink.<String>foreach(
