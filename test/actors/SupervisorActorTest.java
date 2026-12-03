@@ -84,6 +84,21 @@ public class SupervisorActorTest {
             return super.analyzeOverview(posts);
         }
     }
+    /**
+     * An analyzer that always fails, forcing the readability actor to exceed
+     * the supervisor's restart limit.
+     */
+    private static final class AlwaysFailingAnalyzer extends ReadabilityAnalyzer {
+
+        private final AtomicInteger calls = new AtomicInteger();
+
+        @Override
+        public ReadabilityScore analyzeOverview(List<Post> posts) {
+            calls.incrementAndGet();
+            throw new IllegalStateException(
+                    "deliberate repeated failure for the supervision test");
+        }
+    }
 
     /**
      * Builds a post with the given id and text.
@@ -423,5 +438,48 @@ public class SupervisorActorTest {
     public void restartsAreLimitedRatherThanUnbounded() {
         assertEquals(5, SupervisorActor.MAX_RESTARTS);
         assertEquals(Duration.ofMinutes(1), SupervisorActor.RESTART_WINDOW);
+    }
+
+    /**
+     * When a child exceeds its restart limit, it terminates and the supervisor
+     * continues running.
+     */
+    @Test
+    public void stopsChildAfterRestartLimitAndKeepsSupervisorRunning() {
+        AlwaysFailingAnalyzer analyzer = new AlwaysFailingAnalyzer();
+
+        ActorRef<SupervisorActor.Command> supervisor =
+                testKit.spawn(supervisorWith(analyzer));
+
+        SupervisorActor.TaskActors actors = taskActorsOf(supervisor);
+        ActorRef<ReadabilityActor.Command> readability = actors.readability;
+
+        TestProbe<ReadabilityActor.Result> results = testKit.createTestProbe();
+
+        List<Post> posts = Collections.singletonList(
+                postWith("1", "Java is fun."));
+
+        // Five restarts are allowed. The next failure should stop the child.
+        for (int i = 0; i <= SupervisorActor.MAX_RESTARTS; i++) {
+            readability.tell(new ReadabilityActor.Analyze(
+                    "java", posts, results.getRef()));
+        }
+
+        // Verify that the child eventually terminates.
+        testKit.createTestProbe().expectTerminated(readability, Duration.ofSeconds(5));
+
+        // The supervisor should still respond after the child terminates.
+        TestProbe<SupervisorActor.TaskActors> supervisorResponse =
+                testKit.createTestProbe();
+
+        supervisor.tell(new SupervisorActor.GetTaskActors(
+                supervisorResponse.getRef()));
+
+        SupervisorActor.TaskActors returned =
+                supervisorResponse.receiveMessage();
+
+        assertNotNull(returned);
+        assertSame(readability, returned.readability);
+        assertNotNull(returned.sentiment);
     }
 }
