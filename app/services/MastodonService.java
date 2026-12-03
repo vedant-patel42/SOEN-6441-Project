@@ -25,6 +25,33 @@ public interface MastodonService {
     CompletionStage<List<Post>> search(String hashtag, PageCursor cursor);
 
     /**
+     * Fetches only the posts newer than a given status id, always reaching the
+     * API.
+     *
+     * <p>Added for Delivery 2's live updates, and the reason it exists rather
+     * than reusing {@link #search} is worth stating. {@code search} caches by
+     * hashtag and cursor, which is exactly what section 5.3 of Delivery 1
+     * asked for: ask twice, pay once. But a live feed needs the opposite. If
+     * the user actor polled {@code search(tag, PageCursor.first())} every few
+     * seconds it would be served the same cached page forever and no new post
+     * would ever appear.</p>
+     *
+     * <p>So this method deliberately bypasses the page cache. It still writes
+     * what it finds into the per-hashtag accumulation, so the HTTP pages and
+     * the word-statistics page see live posts too. Delivery 1's requirement is
+     * untouched for the request/response paths; de-duplication of what this
+     * returns is the user actor's job, which Delivery 2 asks for in its own
+     * right.</p>
+     *
+     * @param hashtag the hashtag to poll, already normalised
+     * @param sinceId return only posts newer than this status id; when blank,
+     *                behaves as a request for the newest page
+     * @return the newer posts, newest first, or an empty list when there are
+     *         none
+     */
+    CompletionStage<List<Post>> fetchNewerThan(String hashtag, String sinceId);
+
+    /**
      * Returns every post retrieved so far for a hashtag, without calling the API.
      *
      * <p>This is what section 5.3 means by a cache that "stores the information

@@ -213,4 +213,58 @@ public class MastodonServiceImplTest {
 
         assertTrue(service.cachedPost("java", "999").isEmpty());
     }
+
+    /**
+     * {@code fetchNewerThan} reaches the client even when the page is cached.
+     *
+     * <p>The opposite of the requirement {@code search} satisfies, and
+     * deliberately so: a live feed served from the cache would never show a new
+     * post. Two calls, two client calls.</p>
+     */
+    @Test
+    public void fetchNewerThanAlwaysReachesTheClient() {
+        service.search("java", PageCursor.first()).toCompletableFuture().join();
+        assertEquals(1, client.callCount());
+
+        service.fetchNewerThan("java", "").toCompletableFuture().join();
+        service.fetchNewerThan("java", "3").toCompletableFuture().join();
+
+        assertEquals(3, client.callCount());
+    }
+
+    /** A blank {@code sinceId} asks for the newest page. */
+    @Test
+    public void fetchNewerThanWithoutASinceIdAsksForTheFirstPage() {
+        service.fetchNewerThan("java", "").toCompletableFuture().join();
+
+        assertEquals(PageCursor.first(), client.requestedCursors().get(0));
+    }
+
+    /** Partition: a null {@code sinceId} behaves as a blank one. */
+    @Test
+    public void fetchNewerThanTreatsNullSinceIdAsBlank() {
+        service.fetchNewerThan("java", null).toCompletableFuture().join();
+
+        assertEquals(PageCursor.first(), client.requestedCursors().get(0));
+    }
+
+    /** A given {@code sinceId} becomes the cursor's minimum id. */
+    @Test
+    public void fetchNewerThanPassesTheSinceIdAsAMinimumId() {
+        service.fetchNewerThan("java", "3").toCompletableFuture().join();
+
+        assertEquals("3", client.requestedCursors().get(0).getMinId());
+    }
+
+    /**
+     * What a live refresh finds is readable by the analysis pages, but adds no
+     * page to the cache.
+     */
+    @Test
+    public void fetchNewerThanAccumulatesWithoutCachingAPage() {
+        service.fetchNewerThan("java", "1").toCompletableFuture().join();
+
+        assertEquals(2, service.cachedPostsFor("java").size());
+        assertEquals(0, cache.cachedPageCount());
+    }
 }

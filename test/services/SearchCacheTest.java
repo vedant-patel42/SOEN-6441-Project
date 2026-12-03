@@ -270,4 +270,42 @@ public class SearchCacheTest {
         assertEquals(0, cache.cachedPageCount());
         assertFalse(cache.findPostAnywhere("1").isPresent());
     }
+
+    /**
+     * {@code putPosts} accumulates without adding a page.
+     *
+     * <p>This is the whole reason the method exists: Delivery 2's live
+     * refreshes would otherwise add one permanent page entry per new post,
+     * none of which any request could ever ask for.</p>
+     */
+    @Test
+    public void putPostsAccumulatesWithoutStoringAPage() {
+        cache.putPosts("java", Collections.singletonList(postWith("1")));
+
+        assertEquals(1, cache.getAllPosts("java").size());
+        assertEquals("1", cache.getAllPosts("java").get(0).getId());
+        assertEquals(0, cache.cachedPageCount());
+        assertTrue(cache.getPage("java", PageCursor.first()).isEmpty());
+    }
+
+    /** {@code putPosts} merges with what a page already contributed. */
+    @Test
+    public void putPostsMergesWithAnEarlierPage() {
+        cache.putPage("java", PageCursor.first(), Collections.singletonList(postWith("1")));
+
+        cache.putPosts("java", Arrays.asList(postWith("2"), postWith("1")));
+
+        List<Post> all = cache.getAllPosts("java");
+        assertEquals(2, all.size());
+        assertEquals("1", all.get(0).getId());
+        assertEquals("2", all.get(1).getId());
+    }
+
+    /** Partition: {@code putPosts} treats null as empty rather than throwing. */
+    @Test
+    public void putPostsTreatsNullAsEmpty() {
+        cache.putPosts("java", null);
+
+        assertEquals(0, cache.getAllPosts("java").size());
+    }
 }

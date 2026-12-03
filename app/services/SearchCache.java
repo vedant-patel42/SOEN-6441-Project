@@ -113,12 +113,33 @@ public class SearchCache {
                 : List.copyOf(posts);
 
         pages.put(pageKey(hashtag, cursor), page);
+        putPosts(hashtag, page);
+    }
+
+    /**
+     * Merges posts into the per-hashtag accumulation without storing a page.
+     *
+     * <p>Added for Delivery 2's live refreshes. Each refresh asks for posts
+     * newer than a different status id, so caching it as a page would add one
+     * permanent entry to {@link #pages} per new post that ever arrives, while
+     * no request would ever be served from it &mdash; a page nobody can ask
+     * for. The accumulation is the part that matters: it is what
+     * {@code cachedPostsFor} reads, so the word-statistics page and the
+     * analysis pages see live posts too.</p>
+     *
+     * @param hashtag hashtag the posts were retrieved for
+     * @param posts   the retrieved posts; {@code null} is treated as empty
+     */
+    public void putPosts(String hashtag, List<Post> posts) {
+        List<Post> batch = (posts == null)
+                ? Collections.emptyList()
+                : List.copyOf(posts);
 
         LinkedHashMap<String, Post> accumulated =
                 postsByHashtag.computeIfAbsent(hashtag, key -> new LinkedHashMap<>());
 
         synchronized (this) {
-            for (Post post : page) {
+            for (Post post : batch) {
                 accumulated.putIfAbsent(post.getId(), post);
             }
         }

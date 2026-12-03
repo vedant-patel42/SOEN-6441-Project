@@ -85,6 +85,30 @@ public class MastodonServiceImpl implements MastodonService {
                 });
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Goes to the client every time: no cache lookup, because a live
+     * refresh that was served from cache would never produce a new post. The
+     * result is still written into the cache on success, which both
+     * accumulates the posts for {@link #cachedPostsFor} and means the HTTP
+     * pages benefit from what the live feed discovered.</p>
+     */
+    @Override
+    public CompletionStage<List<Post>> fetchNewerThan(String hashtag, String sinceId) {
+        PageCursor cursor = (sinceId == null || sinceId.isBlank())
+                ? PageCursor.first()
+                : PageCursor.of("", sinceId, 1);
+
+        logger.debug("Live refresh #{} since id {} - calling Mastodon", hashtag, sinceId);
+
+        return client.fetchHashtagTimeline(hashtag, cursor)
+                .thenApply(posts -> {
+                    cache.putPosts(hashtag, posts);
+                    return posts;
+                });
+    }
+
     /** {@inheritDoc} */
     @Override
     public List<Post> cachedPostsFor(String hashtag) {
