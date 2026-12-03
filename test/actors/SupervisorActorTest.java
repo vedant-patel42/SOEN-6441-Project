@@ -9,11 +9,14 @@ import models.Post;
 import org.apache.pekko.actor.testkit.typed.javadsl.ActorTestKit;
 import org.apache.pekko.actor.testkit.typed.javadsl.TestProbe;
 import org.apache.pekko.actor.typed.ActorRef;
+import org.apache.pekko.actor.typed.Behavior;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import services.analysis.ReadabilityAnalyzer;
 import services.analysis.ReadabilityScore;
+import services.analysis.SentimentAnalyzer;
+import services.analysis.StatisticsAnalyzer;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -92,11 +95,43 @@ public class SupervisorActorTest {
                 text, "https://example.com/" + id, "public");
     }
 
+    /**
+     * Builds the supervisor behaviour with a chosen readability analyser and
+     * the real analysers for the other two tasks.
+     *
+     * <p>The readability analyser is the parameter because it is the one these
+     * tests make fail; the other two are production classes with no state, so
+     * there is nothing to fake. Note that {@code StatisticsAnalyzer} takes the
+     * sentiment analyser as its classifier, which is the same wiring Guice
+     * performs through {@code @ImplementedBy(SentimentAnalyzer.class)}.</p>
+     *
+     * @param readability the readability analyser to give the child
+     * @return the supervisor behaviour, ready to spawn
+     */
+    private static Behavior<SupervisorActor.Command> supervisorWith(
+            ReadabilityAnalyzer readability) {
+        SentimentAnalyzer sentiment = new SentimentAnalyzer();
+        return SupervisorActor.create(readability, sentiment, new StatisticsAnalyzer(sentiment));
+    }
+
+    /**
+     * Asks the supervisor for its task actors.
+     *
+     * @param supervisor the supervisor to ask
+     * @return the three references
+     */
+    private static SupervisorActor.TaskActors taskActorsOf(
+            ActorRef<SupervisorActor.Command> supervisor) {
+        TestProbe<SupervisorActor.TaskActors> actors = testKit.createTestProbe();
+        supervisor.tell(new SupervisorActor.GetTaskActors(actors.getRef()));
+        return actors.receiveMessage();
+    }
+
     /** The supervisor spawns the readability actor and hands it back. */
     @Test
     public void handsBackAWorkingReadabilityActor() {
         ActorRef<SupervisorActor.Command> supervisor =
-                testKit.spawn(SupervisorActor.create(new ReadabilityAnalyzer()));
+                testKit.spawn(supervisorWith(new ReadabilityAnalyzer()));
         TestProbe<SupervisorActor.TaskActors> actors = testKit.createTestProbe();
 
         supervisor.tell(new SupervisorActor.GetTaskActors(actors.getRef()));
@@ -124,7 +159,7 @@ public class SupervisorActorTest {
     @Test
     public void taskActorsAreSpawnedOnceAndShared() {
         ActorRef<SupervisorActor.Command> supervisor =
-                testKit.spawn(SupervisorActor.create(new ReadabilityAnalyzer()));
+                testKit.spawn(supervisorWith(new ReadabilityAnalyzer()));
         TestProbe<SupervisorActor.TaskActors> actors = testKit.createTestProbe();
 
         supervisor.tell(new SupervisorActor.GetTaskActors(actors.getRef()));
@@ -159,7 +194,7 @@ public class SupervisorActorTest {
     @Test
     public void restartsAFailedChildAndKeepsServing() {
         ActorRef<SupervisorActor.Command> supervisor =
-                testKit.spawn(SupervisorActor.create(new FailingOnceAnalyzer()));
+                testKit.spawn(supervisorWith(new FailingOnceAnalyzer()));
         TestProbe<SupervisorActor.TaskActors> actors = testKit.createTestProbe();
 
         supervisor.tell(new SupervisorActor.GetTaskActors(actors.getRef()));
@@ -189,7 +224,7 @@ public class SupervisorActorTest {
     @Test
     public void supervisorKeepsRunningAfterAChildFails() {
         ActorRef<SupervisorActor.Command> supervisor =
-                testKit.spawn(SupervisorActor.create(new FailingOnceAnalyzer()));
+                testKit.spawn(supervisorWith(new FailingOnceAnalyzer()));
         TestProbe<SupervisorActor.TaskActors> actors = testKit.createTestProbe();
 
         supervisor.tell(new SupervisorActor.GetTaskActors(actors.getRef()));
@@ -205,6 +240,96 @@ public class SupervisorActorTest {
         supervisor.tell(new SupervisorActor.GetTaskActors(actors.getRef()));
 
         assertNotNull(actors.receiveMessage().readability);
+    }
+
+    /**
+     * The supervisor spawns the sentiment actor and hands back a working one.
+     *
+     * <p>Vatsal's individual part. The assertion goes through the actor to the
+     * real analyser rather than merely checking the reference is non-null,
+     * because a reference to an actor that cannot answer is worth nothing.</p>
+     */
+    @Test
+    public void handsBackAWorkingSentimentActor() {
+        ActorRef<SupervisorActor.Command> supervisor =
+                testKit.spawn(supervisorWith(new ReadabilityAnalyzer()));
+
+        ActorRef<SentimentActor.Command> sentiment = taskActorsOf(supervisor).sentiment;
+        assertNotNull(sentiment);
+
+        TestProbe<SentimentActor.Result> results = testKit.createTestProbe();
+        sentiment.tell(new SentimentActor.Analyze("java",
+                Collections.singletonList(postWith("1", "Java is fun.")),
+                results.getRef()));
+
+        assertEquals("java", results.receiveMessage().hashtag);
+    }
+
+    /**
+     * The supervisor spawns the statistics actor and hands back a working one.
+     *
+     * <p>Om's individual part. One post in, one post counted.</p>
+     */
+    @Test
+    public void handsBackAWorkingStatisticsActor() {
+        ActorRef<SupervisorActor.Command> supervisor =
+                testKit.spawn(supervisorWith(new ReadabilityAnalyzer()));
+
+        ActorRef<StatisticsMessages.Command> statistics = taskActorsOf(supervisor).statistics;
+        assertNotNull(statistics);
+
+        TestProbe<StatisticsMessages.StatisticsResult> results = testKit.createTestProbe();
+        statistics.tell(new StatisticsMessages.ComputeStatistics("java",
+                Collections.singletonList(postWith("1", "Java is fun.")),
+                results.getRef()));
+
+        assertEquals(1, results.receiveMessage().statistics().getTotal());
+    }
+
+    /**
+     * All three task actors are shared, not just the readability one.
+     *
+     * <p>Spawning a fresh set per request would eventually collide on actor
+     * names, since a name is unique per system.</p>
+     */
+    @Test
+    public void allThreeTaskActorsAreSharedAcrossRequests() {
+        ActorRef<SupervisorActor.Command> supervisor =
+                testKit.spawn(supervisorWith(new ReadabilityAnalyzer()));
+
+        SupervisorActor.TaskActors first = taskActorsOf(supervisor);
+        SupervisorActor.TaskActors second = taskActorsOf(supervisor);
+
+        assertSame(first.readability, second.readability);
+        assertSame(first.sentiment, second.sentiment);
+        assertSame(first.statistics, second.statistics);
+    }
+
+    /**
+     * One failing child does not take the others with it.
+     *
+     * <p>This is the point of supervising each behaviour separately rather than
+     * letting one failure propagate: the readability actor dies and restarts
+     * while the sentiment actor, which was never involved, keeps answering.</p>
+     */
+    @Test
+    public void aFailingChildDoesNotAffectItsSiblings() {
+        ActorRef<SupervisorActor.Command> supervisor =
+                testKit.spawn(supervisorWith(new FailingOnceAnalyzer()));
+        SupervisorActor.TaskActors actors = taskActorsOf(supervisor);
+
+        TestProbe<ReadabilityActor.Result> readabilityResults = testKit.createTestProbe();
+        actors.readability.tell(new ReadabilityActor.Analyze("java",
+                Collections.singletonList(postWith("1", "Java is fun.")),
+                readabilityResults.getRef()));
+        readabilityResults.expectNoMessage();
+
+        TestProbe<SentimentActor.Result> sentimentResults = testKit.createTestProbe();
+        actors.sentiment.tell(new SentimentActor.Analyze("java",
+                Collections.singletonList(postWith("1", "Java is fun.")),
+                sentimentResults.getRef()));
+
+        assertEquals("java", sentimentResults.receiveMessage().hashtag);
     }
 
     /**

@@ -9,6 +9,8 @@ import org.apache.pekko.actor.typed.javadsl.ActorContext;
 import org.apache.pekko.actor.typed.javadsl.Behaviors;
 import org.apache.pekko.actor.typed.javadsl.Receive;
 import services.analysis.ReadabilityAnalyzer;
+import services.analysis.SentimentAnalyzer;
+import services.analysis.StatisticsAnalyzer;
 
 import java.time.Duration;
 import java.util.Objects;
@@ -80,16 +82,34 @@ public class SupervisorActor extends AbstractBehavior<SupervisorActor.Command> {
      */
     public static final class TaskActors {
 
-        /** The readability analysis actor. */
+        /** The readability analysis actor (individual part, Vedant Patel). */
         public final ActorRef<ReadabilityActor.Command> readability;
+
+        /** The sentiment analysis actor (individual part, Vatsal Raviya). */
+        public final ActorRef<SentimentActor.Command> sentiment;
+
+        /** The statistical analysis actor (individual part, Om Patel). */
+        public final ActorRef<StatisticsMessages.Command> statistics;
+
+        // Two individual parts have no Delivery 2 actor yet: author analysis
+        // (Jeyasurya Chandrasekaran) and word statistics (Ajita Sharma). Each
+        // adds one field here, one spawn in the constructor and one line in
+        // UserActor. Nothing else in the project has to change, which is the
+        // reason the references travel in one message class rather than five.
 
         /**
          * Creates the reply.
          *
          * @param readability the readability analysis actor
+         * @param sentiment   the sentiment analysis actor
+         * @param statistics  the statistical analysis actor
          */
-        public TaskActors(ActorRef<ReadabilityActor.Command> readability) {
+        public TaskActors(ActorRef<ReadabilityActor.Command> readability,
+                          ActorRef<SentimentActor.Command> sentiment,
+                          ActorRef<StatisticsMessages.Command> statistics) {
             this.readability = readability;
+            this.sentiment = sentiment;
+            this.statistics = statistics;
         }
     }
 
@@ -111,44 +131,88 @@ public class SupervisorActor extends AbstractBehavior<SupervisorActor.Command> {
     /** The shared readability actor, spawned once and supervised. */
     private final ActorRef<ReadabilityActor.Command> readability;
 
+    /** The shared sentiment actor, spawned once and supervised. */
+    private final ActorRef<SentimentActor.Command> sentiment;
+
+    /** The shared statistics actor, spawned once. */
+    private final ActorRef<StatisticsMessages.Command> statistics;
+
     /**
      * Returns the behaviour to spawn.
      *
-     * <p>The analyser is passed through to the readability actor. Guice cannot
-     * inject into an actor, so the dependency travels down from the Guice
-     * module that spawns this supervisor.</p>
+     * <p>The analysers are passed through to the children. Guice cannot inject
+     * into an actor, so the dependencies travel down from the Guice module that
+     * spawns this supervisor.</p>
      *
-     * @param analyzer the readability analyser the child should use
+     * @param readabilityAnalyzer the readability analyser (Vedant Patel)
+     * @param sentimentAnalyzer   the sentiment analyser (Vatsal Raviya)
+     * @param statisticsAnalyzer  the statistics analyser (Om Patel)
      * @return a behaviour handling {@link Command}
      */
-    public static Behavior<Command> create(ReadabilityAnalyzer analyzer) {
-        return Behaviors.setup(context -> new SupervisorActor(context, analyzer));
+    public static Behavior<Command> create(ReadabilityAnalyzer readabilityAnalyzer,
+                                           SentimentAnalyzer sentimentAnalyzer,
+                                           StatisticsAnalyzer statisticsAnalyzer) {
+        return Behaviors.setup(context -> new SupervisorActor(
+                context, readabilityAnalyzer, sentimentAnalyzer, statisticsAnalyzer));
     }
 
     /**
-     * Spawns the task actors, each wrapped in the failure strategy.
+     * Spawns the task actors and watches each one.
      *
-     * @param context  this actor's context
-     * @param analyzer the readability analyser the child should use
+     * @param context             this actor's context
+     * @param readabilityAnalyzer the readability analyser
+     * @param sentimentAnalyzer   the sentiment analyser
+     * @param statisticsAnalyzer  the statistics analyser
      */
-    private SupervisorActor(ActorContext<Command> context, ReadabilityAnalyzer analyzer) {
+    private SupervisorActor(ActorContext<Command> context,
+                            ReadabilityAnalyzer readabilityAnalyzer,
+                            SentimentAnalyzer sentimentAnalyzer,
+                            StatisticsAnalyzer statisticsAnalyzer) {
         super(context);
-        Objects.requireNonNull(analyzer, "analyzer must not be null");
+        Objects.requireNonNull(readabilityAnalyzer, "readabilityAnalyzer must not be null");
+        Objects.requireNonNull(sentimentAnalyzer, "sentimentAnalyzer must not be null");
+        Objects.requireNonNull(statisticsAnalyzer, "statisticsAnalyzer must not be null");
 
-        this.readability = context.spawn(
-                Behaviors.supervise(ReadabilityActor.create(analyzer))
-                        .onFailure(SupervisorStrategy
-                                .restart()
-                                .withLimit(MAX_RESTARTS, RESTART_WINDOW)),
+        this.readability = context.spawn(supervised(ReadabilityActor.create(readabilityAnalyzer)),
                 "readability");
+        this.sentiment = context.spawn(supervised(SentimentActor.create(sentimentAnalyzer)),
+                "sentiment");
+
+        // Not wrapped, and deliberately so. StatisticsActor.create already
+        // returns a behaviour wrapped in its own strategy
+        // (restart on RuntimeException, unlimited). In Typed the innermost
+        // strategy decides, so wrapping it again here would be code that reads
+        // as though it imposes the restart limit while the inner strategy
+        // actually handles every RuntimeException first. Spawning it as its
+        // author wrote it, and watching it like the others, is honest about
+        // which strategy is in force.
+        this.statistics = context.spawn(StatisticsActor.create(statisticsAnalyzer), "statistics");
 
         // Watching turns a child's death into a Terminated signal delivered to
         // this actor, so a child that exhausts its restart limit is noticed and
         // logged instead of disappearing silently.
         context.watch(readability);
+        context.watch(sentiment);
+        context.watch(statistics);
 
-        context.getLog().info("Supervisor started with readability actor at {}",
-                readability.path());
+        context.getLog().info("Supervisor started with task actors {}, {}, {}",
+                readability.path().name(), sentiment.path().name(), statistics.path().name());
+    }
+
+    /**
+     * Wraps a behaviour in this supervisor's failure strategy.
+     *
+     * <p>Extracted because the wrapping is the strategy: writing it once means
+     * a later child cannot accidentally be spawned with a different limit, or
+     * with none.</p>
+     *
+     * @param behavior the child behaviour to supervise
+     * @param <T>      the child's message type
+     * @return the same behaviour, supervised
+     */
+    private static <T> Behavior<T> supervised(Behavior<T> behavior) {
+        return Behaviors.supervise(behavior)
+                .onFailure(SupervisorStrategy.restart().withLimit(MAX_RESTARTS, RESTART_WINDOW));
     }
 
     /**
@@ -175,7 +239,7 @@ public class SupervisorActor extends AbstractBehavior<SupervisorActor.Command> {
      * @return {@code this}; the behaviour is unchanged
      */
     private Behavior<Command> onGetTaskActors(GetTaskActors message) {
-        message.replyTo.tell(new TaskActors(readability));
+        message.replyTo.tell(new TaskActors(readability, sentiment, statistics));
         return this;
     }
 
