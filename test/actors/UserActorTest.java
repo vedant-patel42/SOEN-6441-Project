@@ -6,6 +6,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import models.AuthorStat;
 import models.PageCursor;
 import models.Post;
 import models.PostStatistics;
@@ -203,10 +204,14 @@ public class UserActorTest {
         /** Receives what the user actor sends to the statistics actor. */
         final TestProbe<StatisticsMessages.Command> statistics = testKit.createTestProbe();
 
+        /** Receives what the user actor sends to the author analysis actor. */
+        final TestProbe<AuthorMessages.Command> authors = testKit.createTestProbe();
+
         /** The supervisor to give the user actor. */
         final ActorRef<SupervisorActor.Command> supervisor = testKit.spawn(
                 StubSupervisor.create(new SupervisorActor.TaskActors(
-                        readability.getRef(), sentiment.getRef(), statistics.getRef())));
+                        readability.getRef(), sentiment.getRef(), statistics.getRef(),
+                        authors.getRef())));
     }
 
     /**
@@ -663,6 +668,11 @@ public class UserActorTest {
                 (StatisticsMessages.ComputeStatistics) tasks.statistics.receiveMessage();
         assertEquals("java", statistics.hashtag());
         assertEquals(2, statistics.posts().size());
+
+        AuthorMessages.AnalyzeAuthors authors =
+                (AuthorMessages.AnalyzeAuthors) tasks.authors.receiveMessage();
+        assertEquals("java", authors.hashtag());
+        assertEquals(2, authors.posts().size());
     }
 
     /**
@@ -841,6 +851,7 @@ public class UserActorTest {
         TestProbe<ReadabilityActor.Command> readability = testKit.createTestProbe();
         TestProbe<SentimentActor.Command> sentiment = testKit.createTestProbe();
         TestProbe<StatisticsMessages.Command> statistics = testKit.createTestProbe();
+        TestProbe<AuthorMessages.Command> authors = testKit.createTestProbe();
         FakeService service = new FakeService().returning(posts("1", "2"));
 
         ActorRef<UserActor.Command> user = testKit.spawn(UserActor.create(
@@ -856,13 +867,15 @@ public class UserActorTest {
         readability.expectNoMessage(Duration.ofMillis(200));
 
         request.replyTo.tell(new SupervisorActor.TaskActors(
-                readability.getRef(), sentiment.getRef(), statistics.getRef()));
+                readability.getRef(), sentiment.getRef(), statistics.getRef(),
+                authors.getRef()));
 
         // The reply triggers an analysis of what is already displayed.
         assertEquals(2, ((ReadabilityActor.Analyze) readability.receiveMessage())
                 .posts.size());
         assertNotNull(sentiment.receiveMessage());
         assertNotNull(statistics.receiveMessage());
+        assertNotNull(authors.receiveMessage());
     }
 
     /**
@@ -953,6 +966,62 @@ public class UserActorTest {
                 new PostStatistics(1, 1, 0, 0, 0)));
 
         assertEquals(1, awaitType(socket, StatisticsJson.TYPE).get("total").asInt());
+    }
+
+    /**
+     * An author analysis result is pushed to the browser as an "authors" message.
+     *
+     * @author Jeyasurya Chandrasekaran
+     */
+    @Test
+    public void pushesAnAuthorsResultToTheBrowser() {
+        TestProbe<String> socket = testKit.createTestProbe();
+        Tasks tasks = new Tasks();
+        FakeService service = new FakeService().returning(posts("1"));
+
+        ActorRef<UserActor.Command> user = testKit.spawn(UserActor.create(
+                socket.getRef(), service, tasks.supervisor, FAST_REFRESH));
+        user.tell(new UserActor.FromClient("java"));
+
+        AuthorMessages.AnalyzeAuthors request =
+                (AuthorMessages.AnalyzeAuthors) tasks.authors.receiveMessage();
+        request.replyTo().tell(new AuthorMessages.AuthorsResult("java",
+                List.of(new AuthorStat("someone", "Someone", 1))));
+
+        JsonNode pushed = awaitType(socket, AuthorJson.TYPE);
+        assertEquals("java", pushed.get("hashtag").asText());
+        assertEquals(1, pushed.get("authors").size());
+        assertEquals("someone", pushed.get("authors").get(0).get("acct").asText());
+        assertEquals(1, pushed.get("authors").get(0).get("postCount").asInt());
+    }
+
+    /**
+     * An author analysis result for an abandoned hashtag is dropped; only the
+     * current hashtag's result reaches the browser.
+     *
+     * @author Jeyasurya Chandrasekaran
+     */
+    @Test
+    public void dropsAnAuthorsResultForAnAbandonedHashtag() {
+        TestProbe<String> socket = testKit.createTestProbe();
+        Tasks tasks = new Tasks();
+        FakeService service = new FakeService().returning(posts("1"));
+
+        ActorRef<UserActor.Command> user = testKit.spawn(UserActor.create(
+                socket.getRef(), service, tasks.supervisor, FAST_REFRESH));
+        user.tell(new UserActor.FromClient("java"));
+
+        AuthorMessages.AnalyzeAuthors request =
+                (AuthorMessages.AnalyzeAuthors) tasks.authors.receiveMessage();
+
+        request.replyTo().tell(new AuthorMessages.AuthorsResult("python",
+                List.of(new AuthorStat("other", "Other", 99))));
+        request.replyTo().tell(new AuthorMessages.AuthorsResult("java",
+                List.of(new AuthorStat("someone", "Someone", 1))));
+
+        JsonNode pushed = awaitType(socket, AuthorJson.TYPE);
+        assertEquals("java", pushed.get("hashtag").asText());
+        assertEquals("someone", pushed.get("authors").get(0).get("acct").asText());
     }
 
     /** The initial push size is the ten the deliverable names. */

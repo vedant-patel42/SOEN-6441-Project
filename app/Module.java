@@ -4,6 +4,7 @@ import com.google.inject.Provides;
 import org.apache.pekko.actor.ActorSystem;
 import org.apache.pekko.actor.typed.ActorRef;
 import org.apache.pekko.actor.typed.javadsl.Adapter;
+import services.analysis.AuthorAnalyzer;
 import services.analysis.ReadabilityAnalyzer;
 import services.analysis.SentimentAnalyzer;
 import services.analysis.StatisticsAnalyzer;
@@ -54,6 +55,7 @@ public class Module extends AbstractModule {
      * @param readability the readability analyser (individual part, Vedant Patel)
      * @param sentiment   the sentiment analyser (individual part, Vatsal Raviya)
      * @param statistics  the statistics analyser (individual part, Om Patel)
+     * @param authors     the author analyser (individual part, Jeyasurya Chandrasekaran)
      * @return a reference to the single supervisor actor
      */
     @Provides
@@ -61,9 +63,10 @@ public class Module extends AbstractModule {
     public ActorRef<SupervisorActor.Command> supervisor(ActorSystem actorSystem,
                                                         ReadabilityAnalyzer readability,
                                                         SentimentAnalyzer sentiment,
-                                                        StatisticsAnalyzer statistics) {
+                                                        StatisticsAnalyzer statistics,
+                                                        AuthorAnalyzer authors) {
         return Adapter.spawn(actorSystem,
-                SupervisorActor.create(readability, sentiment, statistics),
+                SupervisorActor.create(readability, sentiment, statistics, authors),
                 "supervisor");
     }
 }

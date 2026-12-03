@@ -52,6 +52,13 @@
     </div>
 </section>
 
+@* ----- Individual part: author analysis (Jeyasurya Chandrasekaran), section 4.3 ----- *@
+<section class="panel" id="authors-panel" hidden>
+    <h2>Top authors</h2>
+    <p class="muted" id="authors-empty" hidden>No authors to rank yet.</p>
+    <ol id="authors-list"></ol>
+</section>
+
 @* ----- Individual part: post readability (Vedant Patel), section 4.3 ----- *@
 <section class="panel readability" id="readability-panel" hidden>
     <h2>Overview readability</h2>
@@ -185,6 +192,7 @@
                     list.innerHTML = "";
                     document.getElementById("readability-panel").hidden = true;
                     document.getElementById("statistics-panel").hidden = true;
+                    document.getElementById("authors-panel").hidden = true;
                     document.getElementById("sentiment-overall").hidden = true;
                 }
                 // Newest first in the payload; prepending keeps newest first
@@ -219,6 +227,11 @@
 
             if (message.type === "statistics") {
                 showStatistics(message);
+                return;
+            }
+
+            if (message.type === "authors") {
+                showAuthors(message);
                 return;
             }
 
@@ -293,6 +306,22 @@
             document.getElementById("stat-positive").textContent = message.positive;
             document.getElementById("stat-negative").textContent = message.negative;
             document.getElementById("stat-neutral").textContent = message.neutral;
+        }
+
+        // ----- Individual part: author analysis (Jeyasurya Chandrasekaran) -----
+        function showAuthors(message) {
+            document.getElementById("authors-panel").hidden = false;
+            document.getElementById("authors-empty").hidden = message.authors.length !== 0;
+
+            var authorList = document.getElementById("authors-list");
+            authorList.innerHTML = "";
+            for (var i = 0; i < message.authors.length; i++) {
+                var author = message.authors[i];
+                var item = document.createElement("li");
+                item.textContent = author.displayName + " (@@" + author.acct + ") \u2014 "
+                    + author.postCount + (author.postCount === 1 ? " post" : " posts");
+                authorList.appendChild(item);
+            }
         }
 
         socket.onopen = function () {
