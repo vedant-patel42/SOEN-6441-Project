@@ -19,7 +19,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.*;
-
+/**
+ * @author Ajita Jane Antony Vincent
+ */
 public class WordStatsMessagesTest {
 
     private static ActorTestKit testKit;
