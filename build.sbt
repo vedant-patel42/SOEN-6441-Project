@@ -12,6 +12,20 @@ lazy val root = (project in file("."))
   .settings(
     scalaVersion := "2.13.14",
 
+    // Delivery 2: WebSocket keep-alive for development runs.
+    //
+    // Pekko HTTP closes a connection that passes no bytes for 75 seconds,
+    // which kills a live feed watching a quiet hashtag. The fix is a periodic
+    // Ping frame, configured in conf/application.conf - but "sbt run" starts
+    // the HTTP server before the application classpath exists, so Play never
+    // reads server settings from application.conf in development. devSettings
+    // is the documented way to reach the development server, and every entry
+    // here is passed to it as a system property.
+    //
+    // The same value therefore appears twice on purpose: here for "sbt run",
+    // and in application.conf for a packaged run. Change both together.
+    PlayKeys.devSettings += "play.server.websocket.periodic-keep-alive-max-idle" -> "30 seconds",
+
     libraryDependencies ++= Seq(
       // Guice: Play's dependency-injection container.
       guice,
