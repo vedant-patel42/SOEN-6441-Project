@@ -35,7 +35,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
-
+import java.util.Map;
 /**
  * Tests for {@link UserActor}.
  *
@@ -1023,6 +1023,61 @@ public class UserActorTest {
         assertEquals("java", pushed.get("hashtag").asText());
         assertEquals("someone", pushed.get("authors").get(0).get("acct").asText());
     }
+
+    /**
+     * Word statistics are dispatched to their actor, and only results for the
+     * currently selected hashtag are pushed to the browser.
+     * @author Ajita Jane Antony Vincent
+     */
+    @Test
+    public void pushesWordStatsResultAndDropsStaleWordStats() {
+        TestProbe<String> socket = testKit.createTestProbe();
+
+        TestProbe<ReadabilityActor.Command> readability = testKit.createTestProbe();
+        TestProbe<SentimentActor.Command> sentiment = testKit.createTestProbe();
+        TestProbe<StatisticsMessages.Command> statistics = testKit.createTestProbe();
+        TestProbe<AuthorMessages.Command> authors = testKit.createTestProbe();
+        TestProbe<WordStatsMessages.Command> wordStats = testKit.createTestProbe();
+
+        ActorRef<SupervisorActor.Command> supervisor = testKit.spawn(
+                StubSupervisor.create(new SupervisorActor.TaskActors(
+                        readability.getRef(),
+                        sentiment.getRef(),
+                        statistics.getRef(),
+                        authors.getRef(),
+                        wordStats.getRef()
+                ))
+        );
+
+        FakeService service = new FakeService().returning(posts("1"));
+
+        ActorRef<UserActor.Command> user = testKit.spawn(UserActor.create(
+                socket.getRef(), service, supervisor, FAST_REFRESH));
+
+        user.tell(new UserActor.FromClient("java"));
+
+        // Verify that UserActor dispatched the word-statistics task.
+        WordStatsMessages.ComputeWordStats request =
+                (WordStatsMessages.ComputeWordStats) wordStats.receiveMessage();
+
+        assertEquals("java", request.hashtag());
+        assertEquals(1, request.posts().size());
+
+        // A result for an old hashtag must be ignored.
+        request.replyTo().tell(new WordStatsMessages.WordStatsResult(
+                "python", Map.of("python", 5L)));
+
+        // A result for the current hashtag must reach the browser.
+        request.replyTo().tell(new WordStatsMessages.WordStatsResult(
+                "java", Map.of("java", 3L, "programming", 2L)));
+
+        JsonNode pushed = awaitType(socket, "wordStats");
+
+        assertEquals("java", pushed.get("hashtag").asText());
+        assertEquals(3L, pushed.get("frequencies").get("java").asLong());
+        assertEquals(2L, pushed.get("frequencies").get("programming").asLong());
+    }
+
 
     /** The initial push size is the ten the deliverable names. */
     @Test
